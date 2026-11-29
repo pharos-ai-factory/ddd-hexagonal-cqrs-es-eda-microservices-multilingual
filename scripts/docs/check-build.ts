@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { SidebarGroup, SidebarItem } from '@rspress/core';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
+import { visit } from 'unist-util-visit';
 import { navigation, sidebar } from './navigation';
 import { checkConceptLanguages, checkExamples } from './check-examples';
 
@@ -47,7 +50,22 @@ assert.match(
   readFileSync(path.join(output, 'index.html'), 'utf8'),
   /Follow a command from browser to domain/,
 );
-assert.match(readFileSync(path.join(output, 'README.md'), 'utf8'), /```mermaid/);
+function mermaidFences(filename: string): string[] {
+  const diagrams: string[] = [];
+  const markdown = unified().use(remarkParse).parse(readFileSync(filename, 'utf8'));
+  visit(markdown, 'code', (node) => {
+    if (node.lang === 'mermaid') diagrams.push(node.value);
+  });
+  return diagrams;
+}
+
+const readmeDiagrams = mermaidFences('README.md');
+assert.ok(readmeDiagrams.length > 0, 'README should contain Mermaid diagrams');
+assert.deepEqual(
+  mermaidFences(path.join(output, 'README.md')),
+  readmeDiagrams,
+  'Markdown export should preserve every README Mermaid diagram',
+);
 assert.match(readFileSync(path.join(output, 'llms-full.txt'), 'utf8'), /Café architecture reference/);
 assert.ok(readdirSync(path.join(output, 'static')).some((file) => file.startsWith('search_index.')));
 console.log(

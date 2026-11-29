@@ -4,3 +4,12 @@ packages:
 onlyBuiltDependencies:
   - esbuild
   - sharp
+overrides:
+  # Orval's schema tooling pins older Undici 7 releases.
+  '@scalar/json-magic@<0.17.0>undici': ^7.30.2
+  # Ajv 6 still references uri-js. Ajv switched to fast-uri in version 8.
+  'ajv@6>uri-js': npm:fast-uri@3.1.9
+  # This release adopts Parse5 8.
+  'rehype-raw@7>hast-util-raw': ^9.2.1
+  'hast-util-raw@9>parse5': ^8.1.1
+  'postcss@8>source-map-js': ^1.2.4

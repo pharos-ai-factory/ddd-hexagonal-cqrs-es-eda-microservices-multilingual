@@ -12,7 +12,7 @@
   "dependencies": {
     "@tanstack/react-query": "5.104.5",
     "centrifuge": "5.7.0",
-    "next": "16.3.3",
+    "next": "16.4.6",
     "protobufjs": "8.8.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"

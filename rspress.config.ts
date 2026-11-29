@@ -1,5 +1,5 @@
 import { defineConfig } from '@rspress/core';
-import mermaid from 'rspress-plugin-mermaid';
+import { mermaidDiagrams } from './scripts/docs/mermaid-diagrams';
 import { navigation, sidebar } from './scripts/docs/navigation';
 import { repositoryLinks, repositoryUrl } from './scripts/docs/repository-links';
 import { documentationWatcher } from './scripts/docs/watch-docs';
@@ -28,7 +28,7 @@ export default defineConfig({
     cleanUrls: true,
   },
   llms: true,
-  plugins: [mermaid({ mermaidConfig: { securityLevel: 'strict' } })],
+  plugins: [mermaidDiagrams()],
   builderConfig: {
     plugins: [repositoryLinks(), documentationWatcher()],
     server: { host: '127.0.0.1', port: 3001, strictPort: true },
