@@ -1,9 +1,11 @@
 """Exercise development query credential reuse and recovery with real certificates."""
 
 import json
+import os
 from pathlib import Path
 import stat
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -75,7 +77,7 @@ class QueryTLSTest(unittest.TestCase):
     def test_external_environment_reuses_existing_sidecar_without_writing(self):
         initial = provision(self.env_file)
         external = self.checkout / "external.env"
-        sidecar = external.with_suffix(".env.query-tls.json")
+        sidecar = external.with_name("external.env.query-tls.json")
         sidecar.write_text(json.dumps(initial))
         sidecar.chmod(0o600)
         self.assertEqual(provision(external), initial)
@@ -88,6 +90,23 @@ class QueryTLSTest(unittest.TestCase):
         ):
             provision(external)
         issue.assert_not_called()
+        self.assertEqual(sidecar.read_text(), "{}")
+
+    def test_external_sidecar_must_be_private_and_owned_by_the_current_user(self):
+        external = self.checkout / "external.env"
+        sidecar = external.with_name("external.env.query-tls.json")
+        sidecar.write_text("{}")
+        sidecar.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "private regular file"):
+            provision(external)
+
+        sidecar.chmod(0o600)
+        metadata = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=os.geteuid() + 1)
+        with (
+            patch("secret_files.os.fstat", return_value=metadata),
+            self.assertRaisesRegex(ValueError, "owned by the current user"),
+        ):
+            provision(external)
         self.assertEqual(sidecar.read_text(), "{}")
 
     def test_does_not_replace_a_symlink(self):

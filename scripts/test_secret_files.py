@@ -33,6 +33,27 @@ class SecretFilesTest(unittest.TestCase):
         self.assertEqual(int(values["PG_PORT"]), 28000)
         self.assertEqual(stat.S_IMODE((self.checkout / path).parent.stat().st_mode), 0o700)
 
+    def test_configuration_accepts_a_symlinked_checkout_prefix(self):
+        alias = self.checkout / "checkout-alias"
+        alias.symlink_to(self.checkout, target_is_directory=True)
+        path = alias / ".local/dev.env"
+        self.assertEqual(dev.configure(path), dev.load(self.local / "dev.env"))
+        self.assertEqual(dev.load(path), dev.load(self.local / "dev.env"))
+
+    def test_a_symlink_at_the_local_boundary_is_refused(self):
+        outside = self.checkout / "outside"
+        outside.mkdir()
+        self.local.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "must be real directories"):
+            dev.configure(self.local / "dev.env")
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_configuration_loading_refuses_nonregular_files(self):
+        path = self.checkout / "outside.env"
+        path.mkdir()
+        with self.assertRaisesRegex(ValueError, "must be a regular file"):
+            dev.load(path)
+
     def test_configuration_outside_local_is_read_only(self):
         path = self.checkout / "outside.env"
         path.write_text("NOTE=keep\n")
@@ -49,6 +70,8 @@ class SecretFilesTest(unittest.TestCase):
         link.symlink_to(target)
         with self.assertRaises(ValueError):
             atomic_private_write(link, "replacement")
+        with self.assertRaisesRegex(ValueError, "must be a regular file"):
+            dev.load(link)
         self.assertEqual(target.read_text(), "preserve")
 
     def test_symlinked_configuration_directory_is_refused(self):

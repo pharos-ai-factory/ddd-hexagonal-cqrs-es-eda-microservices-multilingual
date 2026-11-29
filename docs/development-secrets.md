@@ -7,11 +7,12 @@ symlink targets are rejected. Configuration changes do not rotate passwords
 already stored inside PostgreSQL or RabbitMQ.
 
 The configure, up, watch and integration commands generate configuration inside
-the current checkout's `.local/` directory. Pass a relative or absolute
-`--env-file` path below that directory to use a separate development setup.
-Keep generated files in real directories. An existing file outside `.local/`
-can still be read by commands that only need its configuration. Refer to
-individual credentials outside the checkout using `NAME_FILE`.
+the current checkout's `.local/` directory. Pass an absolute path or a
+`--env-file` path relative to the current directory, for example
+`.local/another/dev.env` from the checkout root. Use real directories beneath
+`.local/`. Commands that read configuration, such as logs, down and replay,
+can select an existing env file outside this boundary, including one in another
+worktree. Refer to individual external credentials using `NAME_FILE`.
 
 The development launcher reads the protected configuration and supplies secrets
 only to the Compose process. Compose secrets with `environment` sources mount
@@ -40,11 +41,14 @@ no administrator secret or management tag.
 The Compose launcher uses OpenSSL to issue a CA and four workload certificates
 for each development project. It writes the CA certificate and leaf credentials
 to a mode-`0600` `<env-file>.query-tls.json` alongside the env file under
-`.local/`. When using an external env file, the launcher can reuse a complete,
-valid sidecar already alongside it. Issue or renew sidecars with an env file
-inside `.local/`. The CA signing key lives only in the temporary issuance
-directory. Each runtime receives the CA certificate and its own certificate/key
-through secret files. Owner gRPC ports are private to the Compose network.
+`.local/`. Compose commands such as logs and down can reuse a sidecar alongside
+an external env file when it is a private regular file owned by the current user.
+The launcher checks that the leaf certificates chain to the supplied CA and
+match their workload identities and keys. Issue or renew sidecars with an env
+file inside `.local/`. The launcher keeps its CA signing key only in the
+temporary issuance directory. Each runtime receives the CA certificate and its
+own certificate/key through secret files. Owner gRPC ports are private to the
+Compose network.
 
 The launcher validates the full set before use. It replaces incomplete or
 invalid credentials atomically and renews the set when any certificate is

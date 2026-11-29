@@ -1,5 +1,7 @@
 """Protected development configuration and per-developer secret-file references."""
 
+from contextlib import contextmanager, nullcontext
+import errno
 import os
 from pathlib import Path
 import secrets
@@ -9,35 +11,56 @@ from urllib.parse import quote
 DEVELOPMENT_CONFIG_DIR = Path(__file__).resolve().parents[1] / ".local"
 
 
+def _local_configuration_path(path):
+    path = Path(path)
+    absolute = Path(os.path.abspath(path))
+    checkout = DEVELOPMENT_CONFIG_DIR.parent
+    # Resolve aliases before the checkout boundary. The remaining components
+    # must identify real directories beneath the canonical .local directory.
+    for folder in reversed((absolute, *absolute.parents)):
+        if folder.name == DEVELOPMENT_CONFIG_DIR.name and folder.parent.resolve() == checkout:
+            target = DEVELOPMENT_CONFIG_DIR / absolute.relative_to(folder)
+            if target == DEVELOPMENT_CONFIG_DIR:
+                raise ValueError("Select a file beneath this checkout's .local directory")
+            if path.parent.resolve() != target.parent:
+                raise ValueError("Development configuration directories must be real directories")
+            return target
+    return None
+
+
 def configuration_write_path(path):
     """Keep generated development configuration in real checkout-local directories."""
-    path = Path(path)
-    target = Path(os.path.abspath(path))
-    if target == DEVELOPMENT_CONFIG_DIR or not target.is_relative_to(DEVELOPMENT_CONFIG_DIR):
+    target = _local_configuration_path(path)
+    if target is None:
         raise ValueError("Write development configuration beneath this checkout's .local directory")
-    if path.parent.resolve() != target.parent:
-        raise ValueError("Development configuration directories must be real directories")
     return target
 
 
-def atomic_private_write(path, text):
-    """Atomically replace a private regular file beneath the checkout's .local directory."""
-    target = configuration_write_path(path)
+@contextmanager
+def _configuration_parent(target, *, create=False):
     checkout = DEVELOPMENT_CONFIG_DIR.parent
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     directory = os.open(checkout, flags)
     try:
         for part in target.parent.relative_to(checkout).parts:
-            try:
-                os.mkdir(part, mode=0o700, dir_fd=directory)
-            except FileExistsError:
-                pass
-            # Open each child relative to its parent so path validation cannot
-            # be undone by replacing a directory with a symlink during the write.
+            if create:
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=directory)
+                except FileExistsError:
+                    pass
+            # Keep each operation within the previously opened directory.
             child = os.open(part, flags, dir_fd=directory)
             os.close(directory)
             directory = child
+        yield directory
+    finally:
+        os.close(directory)
 
+
+def atomic_private_write(path, text):
+    """Atomically replace a private regular file beneath the checkout's .local directory."""
+    target = configuration_write_path(path)
+    with _configuration_parent(target, create=True) as directory:
         try:
             existing = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
         except FileNotFoundError:
@@ -60,15 +83,38 @@ def atomic_private_write(path, text):
                 os.unlink(temporary, dir_fd=directory)
             except FileNotFoundError:
                 pass
-    finally:
-        os.close(directory)
+
+
+def read_regular_file(path, *, private=False):
+    """Read a regular file. Private files must belong to the effective user."""
+    target = _local_configuration_path(path)
+    parent = _configuration_parent(target) if target is not None else nullcontext()
+    filename = target.name if target is not None else path
+    kind = "a private regular file owned by the current user" if private else "a regular file"
+    with parent as directory:
+        try:
+            descriptor = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        except OSError as error:
+            if error.errno == errno.ELOOP:
+                raise ValueError(f"Configuration target must be {kind}") from None
+            raise
+        try:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode) or (
+                private and (info.st_uid != os.geteuid() or info.st_mode & 0o077)
+            ):
+                raise ValueError(f"Configuration target must be {kind}")
+            with open(descriptor, encoding="utf-8", closefd=False) as stream:
+                return stream.read()
+        finally:
+            os.close(descriptor)
 
 
 def read_configuration(path):
-    if path.is_symlink():
-        raise ValueError("Configuration target must be a regular file")
     return dict(
-        line.split("=", 1) for line in path.read_text().splitlines() if line and not line.startswith("#")
+        line.split("=", 1)
+        for line in read_regular_file(path).splitlines()
+        if line and not line.startswith("#")
     )
 
 

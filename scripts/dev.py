@@ -47,7 +47,10 @@ def free_port():
 
 def configure(path, disposable=False):
     path = configuration_write_path(path)
-    values = read_configuration(path) if path.exists() or path.is_symlink() else {}
+    try:
+        values = read_configuration(path)
+    except FileNotFoundError:
+        values = {}
     for key in (
         "POSTGRES_PASSWORD",
         "BROKER_PASSWORD",
