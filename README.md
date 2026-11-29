@@ -70,9 +70,10 @@ In the browser:
 5. Collect three orders for the same customer to earn a reward.
 
 Open a second window to operate the preparation counter. Both windows receive
-updates independently. The API translates OpenAPI HTTP requests into Protobuf
-commands/queries over RabbitMQ, with owner-side adaptors protecting application
-types. See the [request contracts](contracts/shared/messaging/requests.md). A command response confirms its own result; subsequent
+updates independently. The API translates HTTP reads into typed private gRPC
+queries and sends commands over RabbitMQ. Both paths use the owners' Protobuf
+contracts. See [private queries](docs/decisions/0032-private-grpc-queries.md).
+A command response confirms its own result; subsequent
 workflow steps appear through Centrifugo. An uncertain response offers an
 explicit retry with the same command identity.
 

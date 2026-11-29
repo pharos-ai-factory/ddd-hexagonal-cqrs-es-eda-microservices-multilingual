@@ -1,0 +1,48 @@
+{
+  "loyalty": [
+    {
+      "path": "/cafe.loyalty.queries.v1.LoyaltyQueries/ListAccounts",
+      "input": "cafe.loyalty.requests.v1.ListAccounts",
+      "output": "cafe.loyalty.requests.v1.Accounts",
+      "query": "listAccounts",
+      "response": "accounts"
+    },
+    {
+      "path": "/cafe.loyalty.queries.v1.LoyaltyQueries/GetAccount",
+      "input": "cafe.loyalty.requests.v1.GetAccount",
+      "output": "cafe.loyalty.requests.v1.LoadedAccount",
+      "query": "getAccount",
+      "response": "account"
+    },
+    {
+      "path": "/cafe.loyalty.queries.v1.LoyaltyQueries/ListRewards",
+      "input": "cafe.loyalty.requests.v1.ListRewards",
+      "output": "cafe.loyalty.requests.v1.Rewards",
+      "query": "listRewards",
+      "response": "rewards"
+    },
+    {
+      "path": "/cafe.loyalty.queries.v1.LoyaltyQueries/GetReward",
+      "input": "cafe.loyalty.requests.v1.GetReward",
+      "output": "cafe.loyalty.requests.v1.LoadedReward",
+      "query": "getReward",
+      "response": "reward"
+    }
+  ],
+  "communication": [
+    {
+      "path": "/cafe.communication.queries.v1.CommunicationQueries/ListNotifications",
+      "input": "cafe.communication.requests.v1.ListNotifications",
+      "output": "cafe.communication.requests.v1.Notifications",
+      "query": "listNotifications",
+      "response": "notifications"
+    },
+    {
+      "path": "/cafe.communication.queries.v1.CommunicationQueries/GetNotification",
+      "input": "cafe.communication.requests.v1.GetNotification",
+      "output": "cafe.communication.requests.v1.LoadedNotification",
+      "query": "getNotification",
+      "response": "notification"
+    }
+  ]
+}

@@ -11,6 +11,7 @@
     "test:bdd": "node --import tsx ../../node_modules/@cucumber/cucumber/bin/cucumber.js --config cucumber.mjs"
   },
   "dependencies": {
+    "@grpc/grpc-js": "1.14.5",
     "amqplib": "2.0.1",
     "awilix": "13.0.5",
     "pg": "8.23.0",
