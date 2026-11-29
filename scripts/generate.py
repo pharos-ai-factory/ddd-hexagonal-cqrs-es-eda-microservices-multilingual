@@ -3,7 +3,13 @@
 
 from http_contracts import generate as generate_http_contracts
 from broker_permissions import generate as generate_broker_permissions
-from contract_sources import PRIVATE, catalogue, command_subscriptions, sources as contract_sources
+from contract_sources import (
+    PRIVATE,
+    catalogue,
+    command_subscriptions,
+    sources as contract_sources,
+    typescript_manifest,
+)
 from generate_requests import generate_requests
 from generate_selected import generate_selected, qualify_python_imports
 from generate_events import generate as generate_events
@@ -148,7 +154,13 @@ checksums = {
 }
 for directory in (python_out, ROOT / "services/engagement/src/adaptors/generated"):
     (directory / "persistence.json").write_text(json.dumps(checksums, indent=2) + "\n")
-subprocess.run(["node", "scripts/generate-typescript.mjs"], cwd=ROOT, check=True)
+subprocess.run(
+    ["node", "scripts/generate-typescript.mjs"],
+    input=json.dumps(typescript_manifest()),
+    text=True,
+    cwd=ROOT,
+    check=True,
+)
 
 subprocess.run(["python3", "scripts/generate_request_payloads.py"], cwd=ROOT, check=True)
 subprocess.run(["python3", "scripts/generate_response_payloads.py"], cwd=ROOT, check=True)

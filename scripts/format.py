@@ -23,7 +23,7 @@ def format_files(names, check=False):
         if not names:
             continue
         if group == "go":
-            command = [sys.executable, "scripts/go.py", "gofmt", "-l" if check else "-w", *names]
+            command = [sys.executable, "scripts/go.py", "gofmt", "-l" if check else "-w", "--", *names]
             result = subprocess.run(command, cwd=ROOT, capture_output=check, text=True, check=False)
             if check and result.stdout:
                 print(result.stdout, end="")
@@ -41,6 +41,7 @@ def format_files(names, check=False):
                     "ruff",
                     "format",
                     *(["--check"] if check else []),
+                    "--",
                     *names,
                 ],
                 cwd=ROOT,
@@ -48,7 +49,9 @@ def format_files(names, check=False):
             )
         else:
             result = subprocess.run(
-                ["pnpm", "exec", "prettier", "--check" if check else "--write", *names], cwd=ROOT, check=False
+                ["pnpm", "exec", "prettier", "--check" if check else "--write", "--", *names],
+                cwd=ROOT,
+                check=False,
             )
         if result.returncode:
             failures.append(group)

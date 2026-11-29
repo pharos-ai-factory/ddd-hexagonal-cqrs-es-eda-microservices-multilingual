@@ -2,28 +2,41 @@
 
 import os
 from pathlib import Path
+import secrets
 import stat
-import tempfile
 from urllib.parse import quote
 
 
 def atomic_private_write(path, text):
-    """Replace a regular file atomically; existing permissive modes become 0600."""
+    """Atomically replace a private regular file in the selected directory."""
     path = Path(path)
-    if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise ValueError("Configuration target must be a regular file")
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(prefix=".secret-", dir=path.parent)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        with os.fdopen(descriptor, "w") as stream:
-            os.fchmod(stream.fileno(), 0o600)
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        try:
+            existing = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(existing.st_mode):
+                raise ValueError("Configuration target must be a regular file")
+
+        temporary = ".secret-" + secrets.token_hex(16)
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(descriptor, "w") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write(text)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+        finally:
+            try:
+                os.unlink(temporary, dir_fd=directory)
+            except FileNotFoundError:
+                pass
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        os.close(directory)
 
 
 def read_configuration(path):

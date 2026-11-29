@@ -9,11 +9,15 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = ROOT / os.environ.get("CAFE_GO_PROJECT", "services/storefront")
+PROJECT = (ROOT / os.environ.get("CAFE_GO_PROJECT", "services/storefront")).resolve()
+if not PROJECT.is_relative_to(ROOT):
+    raise SystemExit("CAFE_GO_PROJECT must refer to a package inside this repository")
 local = ROOT / ".tools/go/bin/go"
 go = str(local) if local.exists() else shutil.which("go")
 if os.environ.get("CAFE_GO_CONTAINER") == "1":
     go = None
+# This local toolchain wrapper deliberately accepts Go CLI arguments. Docker
+# consumes only the arguments before its fixed image name.
 arguments = sys.argv[1:]
 formatting = arguments[:1] == ["gofmt"]
 if formatting:

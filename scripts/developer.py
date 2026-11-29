@@ -14,6 +14,7 @@ from dev import ROOT, PORTS, load
 from context_catalogue import services
 
 CONTEXTS = services()
+WATCH_SERVICES = ("storefront", "operations", "engagement", "api", "ingress")
 
 
 def run(args, cwd=ROOT, env=None):
@@ -21,6 +22,8 @@ def run(args, cwd=ROOT, env=None):
 
 
 def test(service, context=None):
+    if service not in CONTEXTS:
+        raise ValueError("Unknown development service")
     if context and context not in CONTEXTS[service]:
         raise ValueError("Context does not belong to service")
     run([sys.executable, "scripts/check.py", service])
@@ -99,6 +102,8 @@ def doctor():
 
 
 def watch(services, env_file):
+    if any(name not in WATCH_SERVICES for name in services):
+        raise ValueError("Unknown development service")
     from dev import compose_env, up
 
     up(env_file)
@@ -108,6 +113,7 @@ def watch(services, env_file):
             sys.executable,
             "scripts/check.py",
             "--watch",
+            "--",
             *("web" if name == "ingress" else name for name in services),
         ],
         cwd=ROOT,
@@ -118,13 +124,13 @@ def watch(services, env_file):
             [
                 "docker",
                 "compose",
-                "--env-file",
-                str(env_file),
+                "--env-file=" + str(env_file),
                 "-f",
                 "devops/compose.yaml",
                 "-f",
                 "devops/watch.yaml",
                 "watch",
+                "--",
                 *services,
             ],
             env=compose_env(env_file),
@@ -155,9 +161,7 @@ def main():
     if args.action == "doctor":
         raise SystemExit(doctor())
     if args.action == "watch":
-        if any(
-            name not in ("storefront", "operations", "engagement", "api", "ingress") for name in args.services
-        ):
+        if any(name not in WATCH_SERVICES for name in args.services):
             parser.error("Unknown development service")
         watch(args.services, args.env_file)
     else:

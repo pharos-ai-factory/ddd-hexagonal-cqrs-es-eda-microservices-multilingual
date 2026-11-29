@@ -84,11 +84,21 @@ def compose_env(path):
     return compose_environment(load(path), OWNERS) | compose_credentials(path)
 
 
-def compose(path, *args, **kwargs):
+def compose(path, action, *args, **kwargs):
+    if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
+        raise ValueError("Unknown development Compose action")
     if "env" not in kwargs:
         kwargs["env"] = compose_env(path)
     return subprocess.run(
-        ["docker", "compose", "--env-file", str(path), "-f", str(ROOT / "devops/compose.yaml"), *args],
+        [
+            "docker",
+            "compose",
+            "--env-file=" + str(path),
+            "-f",
+            str(ROOT / "devops/compose.yaml"),
+            action,
+            *args,
+        ],
         cwd=ROOT,
         check=True,
         **kwargs,
