@@ -1,0 +1,59 @@
+# SonarQube security remediation, 29 November 2026
+
+The baseline was the SonarQube Cloud analysis of `main` at `b6b40bd` from
+27 November. It contained 38 source findings and 61 dependency findings, of
+which three dependency findings had withdrawn advisories.
+
+## Dependency changes
+
+| Group      | Original active findings | Evidence                                                                                                                                                                                       |
+| ---------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Go         | 10                       | Both modules resolve kin-openapi `v0.150.0` and x/text `v0.41.0`. Native tests and module checksum verification passed.                                                                        |
+| Operations | 5                        | Pika `1.5.0`, Pydantic `2.14.2` and pydantic-core `2.50.2` resolve under frozen uv `0.12.19`. All 77 Operations tests and the 22 focused Preparation tests passed.                             |
+| npm        | 43                       | The frozen pnpm graph contains the patched releases or replacements. The SonarQube CLI reported only the three withdrawn npm findings. pnpm audit returned zero advisories across 781 entries. |
+
+The npm changes retain the Next.js static export, Mermaid diagrams and
+Markdown downloads. The production documentation build, Chromium rendering
+in light and dark mode, ESLint URI validation and HTTP generation checks passed.
+
+On the combined changes the CLI reported only the three withdrawn advisories
+and reported missing lockfile diagnostics for both Go modules. Go module
+resolution, checksum verification and the upstream fixed versions cover
+those dependencies. The connection did not permit a new Vortex source scan.
+
+## Source findings reviewed
+
+The tooling changes restrict operation-specific command inputs and confine
+checkout paths where the tools expect them. The build changes prevent
+lifecycle scripts during installation of pnpm, install Operations dependencies
+from wheels and run Nginx as an unprivileged user. The Go API applies matching
+cookie attributes on login and logout. Approved HTTP loopback addresses and
+the Docker host alias retain local browser and integration compatibility.
+
+Twelve plaintext AMQP findings describe the documented development transport.
+The Compose listener binds to host loopback. Container traffic crosses the
+project's local Docker network in plaintext. [RabbitMQ authority](../broker-permissions.md)
+records that trust boundary. The Go and Playwright wrappers forward arguments
+from their developer callers. The documentation check resolves Git from the
+developer's PATH. These behaviours may remain visible to SonarQube. No
+SonarQube finding status was changed.
+
+Claude Opus 5.5 reviewed the source and dependency patches. Its findings led
+to compatibility and error-handling changes, including lockfile regeneration
+with the pinned uv, IPv6 loopback coverage, and preservation of generated
+descriptors when conversion fails.
+
+## Combined verification
+
+- `pnpm verify` passed for all five applications, including contract drift
+  and compatibility checks and 54 fast Gherkin scenarios.
+- `pnpm test:integration` passed in an isolated disposable Docker project.
+  It covered 31 live OpenAPI operations, 12 infrastructure Gherkin scenarios,
+  realtime publisher permissions, provider and RabbitMQ recovery, two browser
+  recovery tests and the browser session revocation test. The test runner
+  removed the disposable project resources.
+- The integration run caught two compatibility regressions. The Operations
+  image now exposes its source to direct Python invocations as well as uvicorn.
+  The cookie policy recognises the explicitly approved Docker host alias used
+  by the revocation fixture. Both lanes passed on rerun.
+- The combined patch passed the SonarQube CLI secret scan.
