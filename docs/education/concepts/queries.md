@@ -235,7 +235,9 @@ There is no per-query handwritten field-copying encoder.
 Add the owner OpenAPI operation and the API's explicit operation-to-owner
 [contract mapping](../../../services/api/adaptors/http/backend/contract_mappings.json).
 Generate again, then use the generated frontend operation client. HTTP remains
-its own boundary; the Go API translates the generated broker reply into it.
+its own boundary. The Go API translates the typed gRPC result into that HTTP
+shape. Declare the method in the owner's `grpc/v1` contract and run
+`pnpm generate:contracts` to check that the method and query schema agree.
 
 Test successful and missing reads, repository failures, corrupt stored authority,
 nested fields, optional presence, numeric bounds and complete/paginated lists.

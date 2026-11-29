@@ -164,5 +164,18 @@ subprocess.run(
 
 subprocess.run(["python3", "scripts/generate_request_payloads.py"], cwd=ROOT, check=True)
 subprocess.run(["python3", "scripts/generate_response_payloads.py"], cwd=ROOT, check=True)
+subprocess.run(
+    [
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "grpcio-tools==1.84.0",
+        "python",
+        "scripts/generate_query_grpc.py",
+    ],
+    cwd=ROOT,
+    check=True,
+)
 generate_migration_metadata()
 generate_http_contracts()

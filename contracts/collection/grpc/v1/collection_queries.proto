@@ -1,0 +1,10 @@
+syntax = "proto3";
+package cafe.collection.queries.v1;
+
+import "cafe/requests/v1/contexts/collection/collection_queries.proto";
+import "cafe/requests/v1/contexts/collection/collection_replies.proto";
+
+service CollectionQueries {
+  rpc ListPickups(cafe.collection.requests.v1.ListPickups) returns (cafe.collection.requests.v1.Pickups);
+  rpc GetPickup(cafe.collection.requests.v1.GetPickup) returns (cafe.collection.requests.v1.LoadedPickup);
+}

@@ -121,6 +121,11 @@ def execute(env_file, keep=False):
             )
         compose(env_file, "start", "storefront", "operations", "engagement", "api")
         wait_ready(values)
+        check(
+            "Private gRPC queries",
+            [sys.executable, "tests/infrastructure/query_grpc.py"],
+            dict(os.environ, CAFE_ENV_FILE=str(env_file.resolve())),
+        )
 
         def recovery(stage, client, customer, order):
             if stage == "before_place":

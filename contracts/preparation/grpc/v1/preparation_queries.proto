@@ -1,0 +1,10 @@
+syntax = "proto3";
+package cafe.preparation.queries.v1;
+
+import "cafe/requests/v1/contexts/preparation/preparation_queries.proto";
+import "cafe/requests/v1/contexts/preparation/preparation_replies.proto";
+
+service PreparationQueries {
+  rpc ListTickets(cafe.preparation.requests.v1.ListTickets) returns (cafe.preparation.requests.v1.Tickets);
+  rpc GetTicket(cafe.preparation.requests.v1.GetTicket) returns (cafe.preparation.requests.v1.LoadedTicket);
+}

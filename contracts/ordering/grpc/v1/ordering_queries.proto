@@ -1,0 +1,10 @@
+syntax = "proto3";
+package cafe.ordering.queries.v1;
+
+import "cafe/requests/v1/contexts/ordering/ordering_queries.proto";
+import "cafe/requests/v1/contexts/ordering/ordering_replies.proto";
+
+service OrderingQueries {
+  rpc ListOrders(cafe.ordering.requests.v1.ListOrders) returns (cafe.ordering.requests.v1.Orders);
+  rpc GetOrder(cafe.ordering.requests.v1.GetOrder) returns (cafe.ordering.requests.v1.LoadedOrder);
+}

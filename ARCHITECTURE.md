@@ -28,7 +28,7 @@ services/operations/src/operations/{apps,contexts,foundation,contracts,adaptors}
 services/engagement/src/{apps,contexts,foundation,adaptors,contracts}/ TypeScript
 services/api/{apps,application,adaptors}/                             Go module
 services/web/src/{app,features,shared,adaptors}/                      Next.js
-contracts/<context>/{messaging,realtime,http_api}/  published specifications
+contracts/<context>/{messaging,grpc,realtime,http_api}/  published specifications
 specifications/{menu,ordering,...,workflows}/  executable Gherkin behaviour
 tests/acceptance/                             cross-service wire/API bindings
 devops/                                      development composition only
@@ -67,16 +67,17 @@ contains technical behaviour. See decisions
 [0014](docs/decisions/0014-context-navigation-and-query-layout.md).
 Published Protobuf payload sources identify their context and interface category.
 Context folders contain `messaging/{commands,queries,integration_events}`,
-`realtime` and `http_api`. Private domain facts are plain application/domain types;
+`grpc`, `realtime` and `http_api`. Private domain facts are plain application/domain types;
 private RabbitMQ formats and delivery metadata remain in owner service adaptors.
 The public integration envelope carries technical metadata and encoded payload bytes.
 Context-owned schema annotations generate typed registrations and plain published
 DTOs. Consumer-owned manifests declare subscriptions. The envelope imports no
 business payloads. See [decision 0017](docs/decisions/0017-generated-event-boundaries.md).
 Private work retains
-stored-byte compatibility without becoming a published interface. Commands and
-queries use Protobuf over RabbitMQ between the API and owner services; OpenAPI
-defines the public HTTP boundary. See decision 0008 and `contracts/README.md`.
+stored-byte compatibility without becoming a published interface. Commands use
+Protobuf over RabbitMQ. Each owner exposes typed queries through private gRPC.
+The published RabbitMQ query path remains available. OpenAPI defines the public
+HTTP boundary. See [decision 0032](docs/decisions/0032-private-grpc-queries.md).
 The shared root has no cross-language business implementation. Application
 handlers may use plain published DTOs, never generated transport messages.
 The shared Gherkin catalogue has native service runners and a separate live
@@ -94,8 +95,8 @@ Protobuf type declarations stay in the adaptor ring.
 
 The Go API owns technical sessions in Valkey and has no business database. It
 maps only known OpenAPI operations, authenticates the caller and translates HTTP
-requests into typed Protobuf commands/queries over RabbitMQ. Owner-side adaptors
-translate those messages into plain application types. A dedicated API broker
+requests into typed Protobuf commands and queries. Owner-side adaptors translate
+those messages into plain application types. A dedicated API broker
 credential can publish requests and consume replies; owner credentials retain
 context authority. Command identity, expected version and correlation survive
 translation. Success reports a committed owner outcome; a timeout remains uncertain
@@ -107,11 +108,12 @@ Owner services expose only health and authenticated diagnostics over HTTP.
 Their composition registers each command with its owner parser and plain handler
 factory through the shared command registration API. Each query uses its generated
 response-bound registration with an owner parser and concrete handler. The binding
-selects the generated identifier and response encoder in the RabbitMQ registry. Event and subscription identifiers also come from their
+selects the generated identifier and response encoder in the shared owner request
+registry. Event and subscription identifiers also come from their
 source catalogues; domain facts stay plain types. See [decision 0024](docs/decisions/0024-generated-message-identifiers-and-direct-queries.md). Contexts have messaging adaptors for incoming business
 requests. The earlier direct owner HTTP inspection endpoints were retired by
 [decision 0016](docs/decisions/0016-owner-messaging-boundary.md); local inspection
-uses the public API and the same broker path.
+uses the public API.
 
 The API's HTTP adaptor has separate `operational`, `session`, `realtime` and `backend`
 packages with tests beside their handlers. The parent package composes those
@@ -253,7 +255,8 @@ supplies the executor internally. See [decision 0023](docs/decisions/0023-direct
 
 Each query has generated input/response contracts, a handler, a named read repository
 port and generated resource DTOs. The handler selects the response policy.
-Owner RabbitMQ query adaptors construct that input after the API translates HTTP to Protobuf. Persistence read repositories validate
+Owner query adaptors construct that input after the API translates HTTP to Protobuf.
+Both transports invoke the same owner query handler. Persistence read repositories validate
 stored aggregate authority and select its read fields; query handlers and read
 models stay independent of aggregate implementations. The current read repositories use
 stored snapshots; specialised read tables can implement the same ports later.
