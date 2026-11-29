@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 
@@ -82,9 +83,9 @@ func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: true,
 	}
 	origin, err := url.Parse(r.Header.Get("Origin"))
-	if r.TLS == nil && err == nil && origin.Scheme == "http" &&
-		(origin.Hostname() == "localhost" || origin.Hostname() == "127.0.0.1") {
-		cookie.Secure = false
+	if r.TLS == nil && err == nil && origin.Scheme == "http" {
+		host := origin.Hostname()
+		cookie.Secure = host != "localhost" && !net.ParseIP(host).IsLoopback()
 	}
 	return cookie
 }

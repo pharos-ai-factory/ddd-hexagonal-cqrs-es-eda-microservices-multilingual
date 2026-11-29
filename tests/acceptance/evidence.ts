@@ -7,30 +7,31 @@ import amqp from 'amqplib';
 import protobuf from 'protobufjs';
 import { eventually, type Loaded, type State } from './client.js';
 
-const python = process.env.CAFE_TEST_PYTHON;
-assert.ok(python && path.isAbsolute(python), 'The acceptance runner must supply its Python executable');
-const sourceMap = JSON.parse(
-  execFileSync(python, ['scripts/contract_sources.py'], { encoding: 'utf8' }),
-) as Record<
-  string,
-  {
-    entrypoint: string;
-    sources: Record<string, string>;
-    subscriptions: { name: string; owner: string; consumer: string; visibility: string }[];
-  }
->;
-const group = sourceMap.events!;
-const eventSchema = new protobuf.Root();
-const files = Object.fromEntries(
-  Object.entries(group.sources).map(([logical, physical]) => [logical, path.resolve(physical)]),
-);
-const physical = new Set(Object.values(files));
-eventSchema.resolvePath = (_origin, target) => (physical.has(target) ? target : files[target]!);
-eventSchema.loadSync(files[group.entrypoint]!);
-eventSchema.resolveAll();
-const eventType = eventSchema.lookupType('cafe.v1.Event');
-// Consumer manifests supply routing metadata. Private payloads remain opaque.
-const catalogue = group.subscriptions;
+function loadEventContract() {
+  const python = process.env.CAFE_TEST_PYTHON;
+  assert.ok(python && path.isAbsolute(python), 'The acceptance runner must supply its Python executable');
+  const { events } = JSON.parse(
+    execFileSync(python, ['scripts/contract_sources.py'], { encoding: 'utf8' }),
+  ) as {
+    events: {
+      entrypoint: string;
+      sources: Record<string, string>;
+      subscriptions: { name: string; owner: string; consumer: string; visibility: string }[];
+    };
+  };
+  const eventSchema = new protobuf.Root();
+  const files = Object.fromEntries(
+    Object.entries(events.sources).map(([logical, physical]) => [logical, path.resolve(physical)]),
+  );
+  const physical = new Set(Object.values(files));
+  eventSchema.resolvePath = (_origin, target) => (physical.has(target) ? target : files[target]!);
+  eventSchema.loadSync(files[events.entrypoint]!);
+  eventSchema.resolveAll();
+  // Consumer manifests supply routing metadata. Private payloads remain opaque.
+  return { eventType: eventSchema.lookupType('cafe.v1.Event'), catalogue: events.subscriptions };
+}
+
+let eventContract: ReturnType<typeof loadEventContract> | undefined;
 // Field 1 is the immutable publication ID in the existing delivery mechanism.
 // Replace only that length-delimited header and preserve every private payload byte.
 function freshIdentity(bytes: Buffer, id: string): Buffer {
@@ -91,6 +92,7 @@ export class Evidence {
     });
   }
   async redeliver(name: string, aggregate: string): Promise<{ id: string; consumer: string }> {
+    const { eventType, catalogue } = (eventContract ??= loadEventContract());
     const entry = catalogue.find((entry) => entry.name === name);
     assert.ok(entry, 'Unknown event ' + name);
     const records = await this.events(entry.owner, name, aggregate);
