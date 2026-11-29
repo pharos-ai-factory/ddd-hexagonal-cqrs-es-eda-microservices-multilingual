@@ -29,7 +29,11 @@ class Client:
         with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
             connection.request(method, path, body=data, headers=headers)
             with connection.getresponse() as response:
-                return response.status, json.load(response)
+                try:
+                    result = json.load(response)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    raise AssertionError(f"{path}: HTTP {response.status}: expected JSON response") from None
+                return response.status, result
 
     def request(self, service, path, body=None, version=None, key=None, allowed=(200,)):
         headers = {"Authorization": "Bearer " + self.values["API_KEY"], "X-Correlation-ID": self.correlation}

@@ -12,7 +12,7 @@ from contract_sources import ROOT
 from contract_selection import declarations, owners
 from protobuf_selection import plan
 from protobuf_tools import ensure_go_plugin
-from generate_selected import generate_selected
+from generate_selected import generate_selected, write_descriptor_json
 import http_contracts
 
 
@@ -161,6 +161,30 @@ assert 'order' not in fields and 'reward' not in fields
                 self.assertFalse((root / http_contracts.MAPPING_OUTPUT).exists())
                 http_contracts.generate(check=True)
 
+    def test_descriptor_conversion_failure_preserves_published_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            descriptor = root / "schema.pb"
+            descriptor.write_bytes(b"descriptor")
+            target = root / "generated/realtime.json"
+            target.parent.mkdir()
+            target.write_bytes(b'{"previous":true}\n')
+            failure = subprocess.CalledProcessError(1, "descriptor converter", output=b"partial result")
+
+            with (
+                patch("generate_selected.subprocess.run", side_effect=failure),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                write_descriptor_json(descriptor, target, root)
+            self.assertEqual(target.read_bytes(), b'{"previous":true}\n')
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+            success = subprocess.CompletedProcess("descriptor converter", 0, stdout=b'{"updated":true}\n')
+            with patch("generate_selected.subprocess.run", return_value=success):
+                write_descriptor_json(descriptor, target, root)
+            self.assertEqual(target.read_bytes(), b'{"updated":true}\n')
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
     def test_regeneration_is_reproducible_and_prunes_removed_targets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -178,6 +202,9 @@ assert 'order' not in fields and 'reward' not in fields
 
             before = contents()
             self.assertFalse((root / "services/web/src/adaptors/generated/events.json").exists())
+            obsolete = root / "services/engagement/src/adaptors/generated/retired/events.json"
+            obsolete.parent.mkdir()
+            obsolete.write_text("{}")
             generate_selected(plugin, root)
             self.assertEqual(before, contents())
             marker = root / "services/operations/src/operations/adaptors/generated/catalogue.json"

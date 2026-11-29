@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from browser import ROOT, playwright_arguments
+from check import main as check_main
 from dev import compose
 from developer import watch
 from journey import Client
@@ -34,6 +35,30 @@ class ToolingInputsTest(unittest.TestCase):
                 watch(["unknown"], Path("dev.env"))
         load.assert_not_called()
         up.assert_not_called()
+
+    def test_check_watch_keeps_services_after_option_separator(self):
+        with (
+            patch("sys.argv", ["check.py", "--watch", "--", "web", "operations"]),
+            patch("check_watch.watch") as check_watch,
+        ):
+            check_main()
+        check_watch.assert_called_once_with(["web", "operations"])
+
+    def test_provider_status_survives_a_non_json_response(self):
+        client = Client({"DELIVERY_PORT": "12345", "DELIVERY_KEY": "local-fixture"})
+        with patch("journey.http.client.HTTPConnection") as connect:
+            for body in (b"", b"temporary failure"):
+                with self.subTest(body=body):
+                    response = BytesIO(body)
+                    response.status = 503
+                    connect.return_value.getresponse.return_value = nullcontext(response)
+                    with self.assertRaisesRegex(AssertionError, r"/messages: HTTP 503"):
+                        client.provider("/messages")
+
+            response = BytesIO(b'[{"message":{}}]')
+            response.status = 200
+            connect.return_value.getresponse.return_value = nullcontext(response)
+            self.assertEqual(client.provider("/messages"), [{"message": {}}])
 
     def test_journey_routes_requests_only_through_valid_loopback_ports(self):
         headers = {"Authorization": "Bearer local-fixture"}

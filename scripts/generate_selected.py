@@ -9,6 +9,24 @@ from contract_selection import owners
 from protobuf_selection import plan
 
 
+def write_descriptor_json(descriptor, target, root):
+    """Convert the descriptor before atomically replacing the generated binding."""
+    with descriptor.open("rb") as source:
+        result = subprocess.run(
+            ["node", "scripts/descriptor_json.mjs"],
+            stdin=source,
+            stdout=subprocess.PIPE,
+            cwd=root,
+            check=True,
+        )
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+        staged = Path(directory) / "binding"
+        staged.write_bytes(result.stdout)
+        staged.replace(target)
+
+
 def generate_selected(plugin, root=ROOT):
     for kind in ("events", "realtime"):
         for service in ("storefront", "operations", "engagement", "web"):
@@ -20,11 +38,19 @@ def generate_selected(plugin, root=ROOT):
                 patterns = ("*_pb2.py", "*_pb2.pyi")
             else:
                 output = root / f"services/{service}/src/adaptors/generated"
-                patterns = (kind + ".json",)
             with tempfile.TemporaryDirectory() as directory:
                 stage = Path(directory)
                 descriptor = stage / "schema.pb"
                 names = plan(kind, owners(service, kind, root), descriptor, root)
+                if service in ("engagement", "web"):
+                    target = output / (kind + ".json")
+                    if names:
+                        write_descriptor_json(descriptor, target, root)
+                    for stale in output.rglob(target.name):
+                        if stale != target or not names:
+                            stale.unlink(missing_ok=True)
+                    continue
+
                 generated = stage / "generated"
                 generated.mkdir()
                 if names:
@@ -49,22 +75,9 @@ def generate_selected(plugin, root=ROOT):
                             f"--go_out={generated}",
                             "--go_opt=module=" + module,
                         ]
-                    elif service == "operations":
-                        arguments += [f"--python_out={generated}", f"--pyi_out={generated}"]
-                    if service in ("storefront", "operations"):
-                        subprocess.run([*arguments, *names], cwd=root, check=True)
                     else:
-                        with (
-                            descriptor.open("rb") as source,
-                            (generated / (kind + ".json")).open("wb") as target,
-                        ):
-                            subprocess.run(
-                                ["node", "scripts/descriptor_json.mjs"],
-                                stdin=source,
-                                stdout=target,
-                                cwd=root,
-                                check=True,
-                            )
+                        arguments += [f"--python_out={generated}", f"--pyi_out={generated}"]
+                    subprocess.run([*arguments, *names], cwd=root, check=True)
                 managed = (
                     output / ("cafe/v1" if kind == "events" else "cafe/realtime/v1")
                     if service == "operations"
