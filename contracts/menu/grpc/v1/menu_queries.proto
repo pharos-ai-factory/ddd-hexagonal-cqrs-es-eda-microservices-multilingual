@@ -1,0 +1,12 @@
+syntax = "proto3";
+package cafe.menu.queries.v1;
+
+import "cafe/requests/v1/contexts/menu/menu_queries.proto";
+import "cafe/requests/v1/contexts/menu/menu_replies.proto";
+
+service MenuQueries {
+  rpc ListDrinks(cafe.menu.requests.v1.ListDrinks) returns (cafe.menu.requests.v1.Drinks);
+  rpc GetDrink(cafe.menu.requests.v1.GetDrink) returns (cafe.menu.requests.v1.LoadedDrink);
+  rpc ListEditions(cafe.menu.requests.v1.ListEditions) returns (cafe.menu.requests.v1.Editions);
+  rpc GetEdition(cafe.menu.requests.v1.GetEdition) returns (cafe.menu.requests.v1.LoadedEdition);
+}

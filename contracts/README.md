@@ -10,6 +10,7 @@ contracts/
       commands/v1/
       queries/v1/
       integration_events/v1/
+    grpc/v1/              typed private query services
     realtime/v1/
     http_api/
   ordering/
@@ -32,14 +33,15 @@ Each of the six contexts follows the same structure. Create a category when the
 context publishes that interface; Communication currently publishes queries but
 no integration events or externally callable commands.
 
-| Boundary                       | Context-owned content                                     | Guide                                                |
-| ------------------------------ | --------------------------------------------------------- | ---------------------------------------------------- |
-| `messaging/v1`                 | Owner request/reply envelopes and packages                | [Commands and queries](shared/messaging/requests.md) |
-| `messaging/commands`           | Published command input messages                          | [Commands and queries](shared/messaging/requests.md) |
-| `messaging/queries`            | Query inputs, published result DTOs and replies           | [Commands and queries](shared/messaging/requests.md) |
-| `messaging/integration_events` | Events published to other contexts and ownership metadata | [Integration events](shared/messaging/events.md)     |
-| `realtime`                     | Browser projection snapshots                              | [Browser updates](shared/realtime/README.md)         |
-| `http_api`                     | OpenAPI resource paths and JSON schemas                   | [HTTP APIs](shared/http_api/README.md)               |
+| Boundary                       | Context-owned content                                     | Guide                                                          |
+| ------------------------------ | --------------------------------------------------------- | -------------------------------------------------------------- |
+| `messaging/v1`                 | Owner request/reply envelopes and packages                | [Commands and queries](shared/messaging/requests.md)           |
+| `messaging/commands`           | Published command input messages                          | [Commands and queries](shared/messaging/requests.md)           |
+| `messaging/queries`            | Query inputs, published result DTOs and replies           | [Commands and queries](shared/messaging/requests.md)           |
+| `grpc/v1`                      | Typed unary methods using the owner query inputs and DTOs | [Private gRPC](../docs/decisions/0032-private-grpc-queries.md) |
+| `messaging/integration_events` | Events published to other contexts and ownership metadata | [Integration events](shared/messaging/events.md)               |
+| `realtime`                     | Browser projection snapshots                              | [Browser updates](shared/realtime/README.md)                   |
+| `http_api`                     | OpenAPI resource paths and JSON schemas                   | [HTTP APIs](shared/http_api/README.md)                         |
 
 `shared/` contains technical envelopes, headers and reusable HTTP components.
 `services/` contains complete assembled OpenAPI documents and service-owned

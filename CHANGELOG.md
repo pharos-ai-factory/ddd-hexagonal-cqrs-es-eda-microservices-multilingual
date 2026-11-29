@@ -6,6 +6,9 @@ Notable changes to this development reference are recorded here, newest first.
 
 ## Unreleased
 
+- Serve all 16 owner queries over private mutual-TLS gRPC in the development stack.
+  Retain the published RabbitMQ query endpoints and durable command/event delivery.
+
 - Add typed context/principal delivery targets to café realtime messages. Derive
   Centrifugo channels in the gateway, authorise principal outcome delivery, and
   expose typed Go, Python, TypeScript and React publisher/consumer APIs. Relays omit

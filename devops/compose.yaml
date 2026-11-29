@@ -148,9 +148,15 @@ services:
     ports: ['127.0.0.1:${DELIVERY_PORT}:8080']
     volumes: ['delivery-data:/data']
   storefront:
+    stop_grace_period: 35s
     build: { context: .., dockerfile: devops/Dockerfile, args: { SERVICE: storefront } }
     environment:
       APP_ENV: development
+      QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
+      QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
+      QUERY_GRPC_CERT_FILE: /run/secrets/STOREFRONT_QUERY_GRPC_CERT
+      QUERY_GRPC_KEY_FILE: /run/secrets/STOREFRONT_QUERY_GRPC_KEY
+      QUERY_GRPC_LISTEN_ADDR: 0.0.0.0:9090
       API_KEY_FILE: /run/secrets/STOREFRONT_API_KEY
       PAUSED_CONSUMERS: ${PAUSED_CONSUMERS:-}
       REALTIME_GATEWAY_URL: http://realtime-gateway:8080
@@ -161,6 +167,9 @@ services:
       ORDERING_BROKER_URL_FILE: /run/secrets/ORDERING_BROKER_URL
       ORDERING_REALTIME_KEY_FILE: /run/secrets/ORDERING_REALTIME_KEY
     secrets:
+      - { source: QUERY_GRPC_CA, <<: *runtime-secret }
+      - { source: STOREFRONT_QUERY_GRPC_CERT, <<: *runtime-secret }
+      - { source: STOREFRONT_QUERY_GRPC_KEY, <<: *runtime-secret }
       - { source: STOREFRONT_API_KEY, <<: *runtime-secret }
       - { source: MENU_DATABASE_URL, <<: *runtime-secret }
       - { source: MENU_BROKER_URL, <<: *runtime-secret }
@@ -174,9 +183,15 @@ services:
       topology: { condition: service_completed_successfully }
       realtime-gateway: { condition: service_started }
   operations:
+    stop_grace_period: 35s
     build: { context: .., dockerfile: services/operations/Dockerfile }
     environment:
       APP_ENV: development
+      QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
+      QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
+      QUERY_GRPC_CERT_FILE: /run/secrets/OPERATIONS_QUERY_GRPC_CERT
+      QUERY_GRPC_KEY_FILE: /run/secrets/OPERATIONS_QUERY_GRPC_KEY
+      QUERY_GRPC_LISTEN_ADDR: 0.0.0.0:9090
       API_KEY_FILE: /run/secrets/OPERATIONS_API_KEY
       REALTIME_GATEWAY_URL: http://realtime-gateway:8080
       PREPARATION_DATABASE_URL_FILE: /run/secrets/PREPARATION_DATABASE_URL
@@ -186,6 +201,9 @@ services:
       COLLECTION_BROKER_URL_FILE: /run/secrets/COLLECTION_BROKER_URL
       COLLECTION_REALTIME_KEY_FILE: /run/secrets/COLLECTION_REALTIME_KEY
     secrets:
+      - { source: QUERY_GRPC_CA, <<: *runtime-secret }
+      - { source: OPERATIONS_QUERY_GRPC_CERT, <<: *runtime-secret }
+      - { source: OPERATIONS_QUERY_GRPC_KEY, <<: *runtime-secret }
       - { source: OPERATIONS_API_KEY, <<: *runtime-secret }
       - { source: PREPARATION_DATABASE_URL, <<: *runtime-secret }
       - { source: PREPARATION_BROKER_URL, <<: *runtime-secret }
@@ -199,9 +217,15 @@ services:
       topology: { condition: service_completed_successfully }
       realtime-gateway: { condition: service_started }
   engagement:
+    stop_grace_period: 35s
     build: { context: .., dockerfile: services/engagement/Dockerfile }
     environment:
       APP_ENV: development
+      QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
+      QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
+      QUERY_GRPC_CERT_FILE: /run/secrets/ENGAGEMENT_QUERY_GRPC_CERT
+      QUERY_GRPC_KEY_FILE: /run/secrets/ENGAGEMENT_QUERY_GRPC_KEY
+      QUERY_GRPC_LISTEN_ADDR: 0.0.0.0:9090
       API_KEY_FILE: /run/secrets/ENGAGEMENT_API_KEY
       REALTIME_GATEWAY_URL: http://realtime-gateway:8080
       LOYALTY_DATABASE_URL_FILE: /run/secrets/LOYALTY_DATABASE_URL
@@ -214,6 +238,9 @@ services:
       DELIVERY_KEY_FILE: /run/secrets/DELIVERY_KEY
       PAUSED_CONSUMERS: ${PAUSED_CONSUMERS:-}
     secrets:
+      - { source: QUERY_GRPC_CA, <<: *node-secret }
+      - { source: ENGAGEMENT_QUERY_GRPC_CERT, <<: *node-secret }
+      - { source: ENGAGEMENT_QUERY_GRPC_KEY, <<: *node-secret }
       - { source: ENGAGEMENT_API_KEY, <<: *node-secret }
       - { source: LOYALTY_DATABASE_URL, <<: *node-secret }
       - { source: LOYALTY_BROKER_URL, <<: *node-secret }
@@ -231,6 +258,13 @@ services:
     build: { context: .., dockerfile: services/api/Dockerfile }
     environment:
       APP_ENV: development
+      QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
+      QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
+      QUERY_GRPC_CERT_FILE: /run/secrets/API_QUERY_GRPC_CERT
+      QUERY_GRPC_KEY_FILE: /run/secrets/API_QUERY_GRPC_KEY
+      QUERY_GRPC_STOREFRONT_ADDR: ${QUERY_GRPC_STOREFRONT_ADDR-storefront:9090}
+      QUERY_GRPC_OPERATIONS_ADDR: ${QUERY_GRPC_OPERATIONS_ADDR-operations:9090}
+      QUERY_GRPC_ENGAGEMENT_ADDR: ${QUERY_GRPC_ENGAGEMENT_ADDR-engagement:9090}
       REALTIME_GATEWAY_URL: http://realtime-gateway:8080
       VALKEY_ADDRESS: valkey:6379
       WEB_ORIGINS: 'http://localhost:${WEB_PORT},http://127.0.0.1:${WEB_PORT}'
@@ -241,6 +275,9 @@ services:
       SESSION_PASSWORD_FILE: /run/secrets/SESSION_PASSWORD
       SESSION_REALTIME_KEY_FILE: /run/secrets/SESSION_REALTIME_KEY
     secrets:
+      - { source: QUERY_GRPC_CA, <<: *runtime-secret }
+      - { source: API_QUERY_GRPC_CERT, <<: *runtime-secret }
+      - { source: API_QUERY_GRPC_KEY, <<: *runtime-secret }
       - { source: API_BROKER_URL, <<: *runtime-secret }
       - { source: API_KEY, <<: *runtime-secret }
       - { source: OPERATOR_PASSWORD, <<: *runtime-secret }
@@ -308,3 +345,12 @@ secrets:
   COMMUNICATION_DATABASE_URL: { environment: COMMUNICATION_DATABASE_URL }
   COMMUNICATION_BROKER_URL: { environment: COMMUNICATION_BROKER_URL }
   COMMUNICATION_REALTIME_KEY: { environment: COMMUNICATION_REALTIME_KEY }
+  QUERY_GRPC_CA: { environment: QUERY_GRPC_CA }
+  STOREFRONT_QUERY_GRPC_CERT: { environment: STOREFRONT_QUERY_GRPC_CERT }
+  STOREFRONT_QUERY_GRPC_KEY: { environment: STOREFRONT_QUERY_GRPC_KEY }
+  OPERATIONS_QUERY_GRPC_CERT: { environment: OPERATIONS_QUERY_GRPC_CERT }
+  OPERATIONS_QUERY_GRPC_KEY: { environment: OPERATIONS_QUERY_GRPC_KEY }
+  ENGAGEMENT_QUERY_GRPC_CERT: { environment: ENGAGEMENT_QUERY_GRPC_CERT }
+  ENGAGEMENT_QUERY_GRPC_KEY: { environment: ENGAGEMENT_QUERY_GRPC_KEY }
+  API_QUERY_GRPC_CERT: { environment: API_QUERY_GRPC_CERT }
+  API_QUERY_GRPC_KEY: { environment: API_QUERY_GRPC_KEY }

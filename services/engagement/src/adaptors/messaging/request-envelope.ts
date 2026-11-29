@@ -12,6 +12,8 @@ export const identifier = (value: unknown) => domainID(text(value));
 
 const root = protobuf.Root.fromJSON(schema);
 
+export const wireType = (name: string) => root.lookupType(name);
+
 const requestType = (owner: string) => root.lookupType('cafe.' + owner + '.requests.v1.Request');
 
 export const replyType = (owner: string) => root.lookupType('cafe.' + owner + '.requests.v1.Reply');
@@ -62,15 +64,19 @@ export function decodeRequest(body: Buffer, owner: string): Request {
     if (!(field?.resolvedType instanceof protobuf.Type)) throw new Error('Unknown command type');
     requiredInputs(field.resolvedType, payload);
   } else if (kind === 'query') {
-    if ('id' in payload) identifier(payload.id);
-    if ('page' in payload) {
-      const page = record(payload.page),
-        limit = integer(page.limit);
-      if (limit < 1 || limit > 100) throw new Error('Invalid page limit');
-      if ('after' in page) identifier(page.after);
-    }
+    validateQuery(payload, 'id' in payload);
   } else throw new Error('Unknown request kind');
   return request;
+}
+
+export function validateQuery(payload: Record<string, unknown>, requiresId: boolean) {
+  if (requiresId) identifier(payload.id);
+  if ('page' in payload) {
+    const page = record(payload.page);
+    const limit = integer(page.limit);
+    if (limit < 1 || limit > 100) throw new Error('Invalid page limit');
+    if ('after' in page) identifier(page.after);
+  }
 }
 
 export function requiredInputs(type: protobuf.Type, payload: Record<string, unknown>) {

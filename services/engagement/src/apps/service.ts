@@ -8,6 +8,7 @@ import { consume } from '../adaptors/messaging/rabbitmq-consumer.js';
 import { realtimeRelay } from '../adaptors/realtime/gateway-relay.js';
 import { server } from '../adaptors/http/operational-security.js';
 import { replyRelay } from '../adaptors/messaging/rabbitmq-reply-relay.js';
+import { listenQueries } from '../adaptors/messaging/query-grpc.js';
 
 import { secret as required } from '../foundation/secrets.js';
 if (!['local', 'development'].includes(process.env.APP_ENV ?? ''))
@@ -16,6 +17,7 @@ const lifecycle = new RuntimeLifecycle();
 const controller = lifecycle.controller;
 const tasks = { push: (task: Promise<void>) => lifecycle.track(task) };
 let http: Server | undefined;
+let closeQueries: (() => Promise<void>) | undefined;
 try {
   const loyalty = await lifecycle.acquire(composeLoyalty);
   const communication = await lifecycle.acquire(composeCommunication);
@@ -32,6 +34,16 @@ try {
     'COMMUNICATION_REALTIME_KEY',
   ])
     required(name);
+  const queryAddress = process.env.QUERY_GRPC_LISTEN_ADDR;
+  if (queryAddress) {
+    closeQueries = await listenQueries(
+      queryAddress,
+      Buffer.from(required('QUERY_GRPC_CA')),
+      Buffer.from(required('QUERY_GRPC_CERT')),
+      Buffer.from(required('QUERY_GRPC_KEY')),
+      contexts.map((context) => context.requests),
+    );
+  }
   for (const [owner, db] of Object.entries(databases)) {
     tasks.push(replyRelay(db, required(owner.toUpperCase() + '_BROKER_URL'), controller.signal));
     tasks.push(relay(db, required(owner.toUpperCase() + '_BROKER_URL'), controller.signal));
@@ -72,11 +84,13 @@ try {
     process.once('SIGINT', halted);
   });
 } finally {
-  await lifecycle.stop(
-    () =>
+  await lifecycle.stop(async () => {
+    await Promise.all([
       new Promise<void>((resolve) => {
         if (http?.listening) http.close(() => resolve());
         else resolve();
       }),
-  );
+      closeQueries?.(),
+    ]);
+  });
 }
