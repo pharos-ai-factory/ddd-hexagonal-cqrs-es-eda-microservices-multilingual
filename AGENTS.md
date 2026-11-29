@@ -97,11 +97,12 @@ and a dedicated topology credential.
 
 ## Published boundaries and browser behaviour
 
-- The API translates OpenAPI HTTP JSON into Protobuf commands/queries over
-  RabbitMQ. Owner adaptors translate wire messages into plain application DTOs.
-  Owner services expose only health and authenticated diagnostics over HTTP.
-  Register business handlers with messaging adaptors; keep HTTP routes in the API.
-- Published sources use `contracts/<context>/{messaging,realtime,http_api}`.
+- The API translates OpenAPI HTTP JSON into Protobuf commands over RabbitMQ and
+  typed queries over private gRPC. The existing RabbitMQ query contracts remain
+  supported. Owner adaptors map both transports to the same plain application DTOs
+  and named handlers. Owner HTTP exposes health and authenticated diagnostics.
+  See [decision 0032](docs/decisions/0032-private-grpc-queries.md).
+- Published sources use `contracts/<context>/{messaging,grpc,realtime,http_api}`.
   Messaging groups published commands, queries and integration events.
 - Define published event identity and constraints in owner Protobuf annotations;
   generate plain DTOs, codec registrations and typed publication factories.

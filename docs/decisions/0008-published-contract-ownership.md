@@ -1,5 +1,7 @@
 # 0008 — Published contract ownership and source layout
 
+[Decision 0032](0032-private-grpc-queries.md) adds private gRPC owner queries over these Protobuf contracts.
+
 Status: accepted, 8 October 2026. Clarifies private delivery terminology in 0001
 and shared source ownership in 0002, 0006 and 0007.
 
