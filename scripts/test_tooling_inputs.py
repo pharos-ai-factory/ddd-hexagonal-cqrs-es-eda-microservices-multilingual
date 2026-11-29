@@ -1,6 +1,6 @@
 """Check input boundaries for the repository's development helpers."""
 
-from contextlib import nullcontext, redirect_stderr
+from contextlib import chdir, nullcontext, redirect_stderr
 from io import BytesIO, StringIO
 from pathlib import Path
 import unittest
@@ -35,6 +35,36 @@ class ToolingInputsTest(unittest.TestCase):
                 watch(["unknown"], Path("dev.env"))
         load.assert_not_called()
         up.assert_not_called()
+
+    def test_compose_keeps_config_relative_to_the_callers_directory(self):
+        selected = ROOT / "scripts" / "local.env"
+        environment = {"COMPOSE_PROJECT_NAME": "local-fixture"}
+        with (
+            chdir(selected.parent),
+            patch("dev.compose_env", return_value=environment) as read,
+            patch("dev.subprocess.run") as execute,
+        ):
+            compose(Path(selected.name), "config")
+        read.assert_called_once_with(selected)
+        args, kwargs = execute.call_args
+        self.assertIn(f"--env-file={selected}", args[0])
+        self.assertEqual(kwargs["cwd"], ROOT)
+        self.assertEqual(kwargs["env"], environment)
+
+    def test_watch_keeps_config_relative_to_the_callers_directory(self):
+        selected = ROOT / "scripts" / "local.env"
+        with (
+            chdir(selected.parent),
+            patch("dev.up") as up,
+            patch("dev.compose_env") as read,
+            patch("developer.subprocess.Popen"),
+            patch("developer.os.killpg"),
+            patch("developer.run") as execute,
+        ):
+            watch(["operations"], Path(selected.name))
+        up.assert_called_once_with(selected)
+        read.assert_called_once_with(selected)
+        self.assertIn(f"--env-file={selected}", execute.call_args.args[0])
 
     def test_check_watch_keeps_services_after_option_separator(self):
         with (

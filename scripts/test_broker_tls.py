@@ -8,7 +8,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from broker_tls import CA, CERT, KEY, broker_ca_file, broker_credentials
-from dev import configure, test_environment as host_environment
+from dev import compose, configure, test_environment as host_environment
 from query_tls import provision as query_credentials
 from secret_files import compose_environment
 
@@ -56,6 +56,8 @@ class BrokerTLSTest(unittest.TestCase):
         ca_file.unlink()
         with self.assertRaisesRegex(RuntimeError, "run pnpm dev:up"):
             broker_credentials(external)
+        with self.assertRaisesRegex(ValueError, r"checkout's \.local directory"):
+            broker_credentials(external, renew=True)
         self.assertFalse(ca_file.exists())
 
     def test_symlink_ca_file_is_rejected_before_issuance(self):
@@ -91,3 +93,25 @@ class BrokerTLSTest(unittest.TestCase):
         with patch("broker_tls.check_lifetime") as check_lifetime:
             self.assertEqual(broker_credentials(self.env_file), credentials)
             check_lifetime.assert_not_called()
+
+    def test_compose_control_actions_skip_broker_and_query_certificate_loading(self):
+        configure(self.env_file)
+        self.target.write_text("invalid broker credentials")
+        query = self.env_file.with_name("dev.env.query-tls.json")
+        query.write_text("invalid query credentials")
+        with (
+            patch("dev.broker_credentials") as broker_tls,
+            patch("dev.compose_credentials") as query_tls,
+            patch("dev.subprocess.run") as run,
+        ):
+            for action in ("logs", "stop", "down"):
+                with self.subTest(action=action):
+                    compose(self.env_file, action)
+                    self.assertEqual(run.call_args.args[0][-1], action)
+                    self.assertEqual(run.call_args.kwargs["env"]["BROKER_TLS_REVISION"], "")
+                    self.assertEqual(run.call_args.kwargs["env"]["QUERY_GRPC_CERT_REVISION"], "")
+        broker_tls.assert_not_called()
+        query_tls.assert_not_called()
+        self.assertEqual(self.target.read_text(), "invalid broker credentials")
+        self.assertEqual(query.read_text(), "invalid query credentials")
+        self.assertFalse(broker_ca_file(self.env_file).exists())

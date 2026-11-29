@@ -103,8 +103,14 @@ def compose_env(path, *, renew_broker=False):
 def compose(path, action, *args, **kwargs):
     if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
         raise ValueError("Unknown development Compose action")
+    path = Path(path).absolute()
     if "env" not in kwargs:
-        kwargs["env"] = compose_env(path)
+        if action in ("down", "stop", "logs"):
+            kwargs["env"] = dict(
+                compose_environment(load(path), OWNERS), BROKER_TLS_REVISION="", QUERY_GRPC_CERT_REVISION=""
+            )
+        else:
+            kwargs["env"] = compose_env(path)
     return subprocess.run(
         [
             "docker",
