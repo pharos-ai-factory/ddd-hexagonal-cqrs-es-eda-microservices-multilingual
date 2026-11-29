@@ -274,7 +274,8 @@ to obtain the receipt before starting the aggregate transaction. See
 ## Add or change a query
 
 1. Define the input and response in owner Protobuf. Set `contract.response` to the
-   fully qualified success message, then add both envelope alternatives.
+   fully qualified success message, then add both envelope alternatives and a
+   typed unary method in `contracts/<context>/grpc/v1/`.
 2. Run `pnpm generate:contracts`. Use the generated resource DTO at the named read
    repository port; existing read-model modules can alias it.
 3. Validate stored state and select published fields in the owner persistence adaptor.
@@ -294,8 +295,8 @@ responses.register_get_ticket(registry, wire.get_ticket, container.get_ticket().
 `responses` imports the owner's generated `response_payloads` module. Go uses
 `responses.RegisterGetOrder`; TypeScript uses `responses.registerGetReward`. Follow the
 [complete three-language recipe](education/concepts/queries.md) and
-[response recipe](education/concepts/responses.md). The scaffold supplies request
-and reply schema fragments and imports their generated types.
+[response recipe](education/concepts/responses.md). The scaffold supplies request,
+reply and RPC schema fragments and imports the generated application types.
 
 ## Change an HTTP operation or browser feature
 

@@ -101,7 +101,9 @@ Replies expire after thirty seconds; late and duplicate replies are acknowledged
 and discarded when no caller remains.
 
 Owner HTTP exposes health and authenticated diagnostics. Inspect business state
-through the API; commands and queries enter owners through RabbitMQ. Decision
+through the API. Commands use RabbitMQ, and existing clients can still use the
+published RabbitMQ query contracts. The development API uses
+[private gRPC](../../../docs/decisions/0032-private-grpc-queries.md) for owner reads. Decision
 [0016](../../../docs/decisions/0016-owner-messaging-boundary.md) retires the earlier
 direct owner HTTP inspection endpoints.
 Centrifugo session callbacks, realtime publication and the development notification

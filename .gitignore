@@ -30,6 +30,7 @@ go.work.sum
 # Local tools, infrastructure credentials and generated verification evidence.
 .tools/
 .local/
+*.query-tls.json
 bin/
 node_modules/
 .venv/

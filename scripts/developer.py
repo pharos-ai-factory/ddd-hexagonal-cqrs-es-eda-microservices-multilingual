@@ -57,6 +57,7 @@ def doctor():
     for tool, args in {
         "docker": ["compose", "version"],
         "node": ["--version"],
+        "openssl": ["version"],
         "pnpm": ["--version"],
         "uv": ["--version"],
         "python3": ["--version"],
@@ -98,11 +99,9 @@ def doctor():
 
 
 def watch(services, env_file):
-    from dev import up
+    from dev import compose_env, up
 
     up(env_file)
-    from secret_files import compose_environment
-    from dev import OWNERS
 
     checks = subprocess.Popen(
         [
@@ -128,7 +127,7 @@ def watch(services, env_file):
                 "watch",
                 *services,
             ],
-            env=compose_environment(load(env_file), OWNERS),
+            env=compose_env(env_file),
         )
     finally:
         try:

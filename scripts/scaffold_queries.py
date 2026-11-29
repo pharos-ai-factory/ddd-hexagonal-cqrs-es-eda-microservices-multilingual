@@ -96,4 +96,8 @@ message Loaded{name} {{
   {name}View state = 3 [(cafe.requests.v1.required_output) = true];
 }}
 """
+    files["grpc.proto.txt"] = (
+        f"// Add within {context.title()}Queries in contracts/{context}/grpc/v1/{context}_queries.proto.\n"
+        f"rpc {name}(cafe.{context}.requests.v1.{name}) returns (cafe.{context}.requests.v1.Loaded{name});\n"
+    )
     return generated_inputs(files, service, context, name, "Query")
