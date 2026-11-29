@@ -57,3 +57,14 @@ descriptors when conversion fails.
   The cookie policy recognises the explicitly approved Docker host alias used
   by the revocation fixture. Both lanes passed on rerun.
 - The combined patch passed the SonarQube CLI secret scan.
+
+## Main branch scanner workflow, 30 November 2026
+
+The [SonarQube workflow](../../.github/workflows/sonarqube.yaml) scans pushes to
+`main` and pull requests from this repository. Select **Actions → SonarQube →
+Run workflow** and choose `main` to refresh its results on demand. The job
+uses GitHub OIDC and the Go version from both service modules for dependency
+resolution. Check the analysed commit in the SonarQube branch summary.
+
+Local workflow validation passed with `actionlint` 1.7.12 and
+`pnpm check --changed`.
