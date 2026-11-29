@@ -110,6 +110,7 @@ export class Evidence {
         ? freshIdentity(records[0]!.body, id)
         : Buffer.from(eventType.encode(eventType.fromObject(decoded)).finish());
     const connection = await amqp.connect({
+      protocol: 'amqps',
       hostname: '127.0.0.1',
       port: Number(this.values.AMQP_PORT),
       vhost: 'reference',

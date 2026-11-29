@@ -42,6 +42,22 @@ invalid credentials atomically and renews the set when any certificate is
 within seven days of expiry. Run `pnpm dev:up` to apply the new credentials.
 The certificate revision in the Compose configuration triggers recreation.
 
+## RabbitMQ server certificates
+
+The launcher issues a separate CA and server certificate for RabbitMQ. The
+certificate identifies `rabbitmq` inside Compose and `127.0.0.1` on the host.
+The broker receives the server certificate and key through secret files. The
+API, owners and topology receive the CA and retain their existing broker
+credentials. RabbitMQ accepts AMQP connections on its TLS listener only.
+The host launcher still provisions broker users through the loopback management
+port.
+
+The launcher stores the protected bundle beside the development env file as
+`<env-file>.broker-tls.json`. It also writes `<env-file>.broker-ca.pem` for host
+test and replay clients. The CA signing key exists only during issuance. The
+launcher renews the bundle when it approaches expiry or fails validation. Run
+`pnpm dev:up` to apply a new bundle and restart any separately launched clients.
+
 ## Individual developer credentials
 
 Credentials for a paid external provider are real secrets even when used for

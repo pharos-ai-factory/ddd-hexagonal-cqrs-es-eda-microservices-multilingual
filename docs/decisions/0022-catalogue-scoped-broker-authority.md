@@ -42,6 +42,11 @@ broker clients before applying permissions and restarts them afterwards to
 replace cached authorisation. Retired queues retain their evidence for explicit
 administrative cleanup while removed consumers lose runtime access.
 
+Development AMQP connections use a TLS-only broker listener. The project CA
+authenticates the broker to host and Compose clients. Password authentication
+and the same catalogue permissions continue to identify and authorise each
+client. See the [certificate provisioning guide](../development-secrets.md#rabbitmq-server-certificates).
+
 Deterministic tests cover resource collisions, literal regular expressions,
 complete queue families, negative ownership fixtures, generated drift and user
 provisioning. Real RabbitMQ probes cover successful owner and API delivery,

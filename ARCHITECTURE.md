@@ -144,6 +144,8 @@ only the host launcher provisions users through the administrator. Exact queue
 permissions come from the event/subscription and API request catalogues. See the
 [broker permission model](docs/broker-permissions.md) and
 [decision 0022](docs/decisions/0022-catalogue-scoped-broker-authority.md).
+Development broker clients verify the RabbitMQ server certificate using the
+project CA. AMQP uses the TLS listener on the Compose network and host loopback.
 Session/revocation state and disposable realtime history use separate Valkey
 instances and credentials. Session writes retain `appendfsync always`; history
 loss is handled by browser reconciliation.

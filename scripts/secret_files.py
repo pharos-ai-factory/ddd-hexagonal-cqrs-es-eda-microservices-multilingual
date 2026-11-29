@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import stat
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 
 def atomic_private_write(path, text):
@@ -73,7 +73,13 @@ def resolve_files(values, directory):
     return result
 
 
+def broker_url(user, password, host, port, ca_file):
+    query = urlencode({"cacertfile": str(ca_file)})
+    return f"amqps://{user}:{quote(password, safe='')}@{host}:{port}/reference?{query}"
+
+
 def compose_environment(values, owners):
+    owners = tuple(owners)
     result = dict(os.environ, **values)
     for owner in owners:
         prefix = owner.upper()
@@ -81,10 +87,13 @@ def compose_environment(values, owners):
         result[prefix + "_DATABASE_URL"] = (
             f"postgres://cafe_{owner}:{password}@postgres:5432/cafe_{owner}?sslmode=disable"
         )
-        password = quote(values[prefix + "_BROKER_PASSWORD"], safe="")
-        result[prefix + "_BROKER_URL"] = f"amqp://cafe_{owner}:{password}@rabbitmq:5672/reference"
-    password = quote(values["API_BROKER_PASSWORD"], safe="")
-    result["API_BROKER_URL"] = f"amqp://cafe_api:{password}@rabbitmq:5672/reference"
-    password = quote(values["TOPOLOGY_BROKER_PASSWORD"], safe="")
-    result["TOPOLOGY_BROKER_URL"] = f"amqp://cafe_topology:{password}@rabbitmq:5672/reference"
+    for client in (*owners, "api", "topology"):
+        prefix = client.upper()
+        result[prefix + "_BROKER_URL"] = broker_url(
+            f"cafe_{client}",
+            values[prefix + "_BROKER_PASSWORD"],
+            "rabbitmq",
+            5671,
+            "/run/secrets/BROKER_TLS_CA",
+        )
     return result

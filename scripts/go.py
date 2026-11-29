@@ -58,6 +58,8 @@ else:
     ):
         # Integration services publish random loopback ports on the host.
         args += ["--network", "host"]
+    if ca_file := os.environ.get("BROKER_TLS_CA_FILE"):
+        args += ["--volume", f"{ca_file}:{ca_file}:ro"]
     for name in os.environ:
         if name.endswith(("_DATABASE_URL", "_BROKER_URL")) or name in {
             "DATABASE_ADMIN_URL",

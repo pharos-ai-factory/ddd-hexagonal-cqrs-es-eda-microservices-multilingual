@@ -32,6 +32,12 @@ def execute(env_file, keep=False):
     try:
         os.environ["PAUSED_CONSUMERS"] = "loyalty.issue-reward,ordering.record-collection.command"
         up(env_file)
+        environment = test_environment(values, env_file)
+        check(
+            "RabbitMQ TLS listener and clients",
+            [sys.executable, "tests/infrastructure/broker_transport.py"],
+            dict(os.environ, CAFE_ENV_FILE=str(env_file.resolve())),
+        )
         # Foundation fixtures cannot compete with live application relays.
         compose(env_file, "stop", "storefront", "operations", "engagement", "api")
         check(
@@ -54,7 +60,7 @@ def execute(env_file, keep=False):
                 "./adaptors/messaging/amqp",
                 "./contexts/ordering/application/...",
             ],
-            dict(test_environment(values), BDD_REPORT_DIR=str(reports)),
+            dict(environment, BDD_REPORT_DIR=str(reports)),
         )
         check(
             "Python PostgreSQL/RabbitMQ",
@@ -73,7 +79,7 @@ def execute(env_file, keep=False):
                 "services/operations/tests/internal_commands_integration.py",
                 "services/operations/tests/publication_outbox_integration.py",
             ],
-            test_environment(values),
+            environment,
         )
         check(
             "TypeScript PostgreSQL/RabbitMQ",
@@ -92,7 +98,7 @@ def execute(env_file, keep=False):
                 "src/adaptors/persistence/command-outbox.integration.ts",
                 "src/adaptors/persistence/integration-event-outbox.integration.ts",
             ],
-            test_environment(values),
+            environment,
         )
         # Component fixtures deliberately contain partial roots. The journey
         # starts from empty business tables in this disposable project only.
@@ -190,7 +196,7 @@ def execute(env_file, keep=False):
                 "-timeout=120s",
                 "./adaptors/messaging",
             ],
-            dict(test_environment(values), CAFE_GO_PROJECT="services/api"),
+            dict(environment, CAFE_GO_PROJECT="services/api"),
         )
         check("RabbitMQ request recovery", [sys.executable, "tests/infrastructure/request_recovery.py"], live)
         check(
@@ -203,7 +209,9 @@ def execute(env_file, keep=False):
                 "--config",
                 "tests/acceptance/cucumber.mjs",
             ],
-            dict(live, CAFE_TEST_PYTHON=sys.executable),
+            dict(
+                live, CAFE_TEST_PYTHON=sys.executable, NODE_EXTRA_CA_CERTS=environment["NODE_EXTRA_CA_CERTS"]
+            ),
         )
         check(
             "Gherkin infrastructure reports",
