@@ -131,13 +131,10 @@ def resolve_files(values, directory):
             path = Path(filename)
             if not path.is_absolute():
                 path = directory / path
-            info = path.lstat()
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-                raise OSError()
-            value = path.read_text().removesuffix("\n").removesuffix("\r")
+            value = read_regular_file(path, private=True).removesuffix("\n").removesuffix("\r")
             if not value.strip():
-                raise OSError()
-        except (OSError, UnicodeError):
+                raise ValueError()
+        except (OSError, ValueError):
             raise ValueError(f"{key} requires a readable, non-empty private regular file") from None
         result.pop(key)
         result[name] = value

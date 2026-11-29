@@ -2,13 +2,15 @@
 
 from contextlib import chdir
 from pathlib import Path
+import os
 import stat
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import dev
-from secret_files import atomic_private_write, compose_environment
+from secret_files import atomic_private_write, compose_environment, resolve_files
 
 
 class SecretFilesTest(unittest.TestCase):
@@ -109,6 +111,20 @@ class SecretFilesTest(unittest.TestCase):
         key.chmod(0o644)
         with self.assertRaisesRegex(ValueError, "private regular file"):
             dev.load(path)
+
+    def test_credential_file_metadata_is_checked_on_the_open_descriptor(self):
+        key = self.checkout / "external.key"
+        key.write_text("local-fixture")
+        key.chmod(0o600)
+        values = {"DELIVERY_KEY_FILE": str(key)}
+        self.assertEqual(resolve_files(values, self.local), {"DELIVERY_KEY": "local-fixture"})
+
+        metadata = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=os.geteuid() + 1)
+        with (
+            patch("secret_files.os.fstat", return_value=metadata),
+            self.assertRaisesRegex(ValueError, "DELIVERY_KEY_FILE requires a readable"),
+        ):
+            resolve_files(values, self.local)
 
     def test_external_file_errors_are_redacted(self):
         path = self.local / "dev.env"

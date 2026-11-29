@@ -97,6 +97,7 @@ def compose_env(path):
 def compose(path, action, *args, **kwargs):
     if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
         raise ValueError("Unknown development Compose action")
+    path = Path(path).absolute()
     if "env" not in kwargs:
         kwargs["env"] = compose_env(path)
     return subprocess.run(

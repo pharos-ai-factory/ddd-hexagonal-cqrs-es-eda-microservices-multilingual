@@ -66,10 +66,11 @@ production secret store and does not automatically contact paid providers.
 
 For an optional integration, add its file reference to your local configuration,
 for example `PROVIDER_KEY_FILE=/absolute/private/path/provider-key`. The launcher
-requires an owner-only regular file; a relative path is resolved beside the env
-file. It resolves the file in memory for Compose and retains only its path when
-rewriting configuration. Configure the integration's Compose secret with
-`environment: PROVIDER_KEY`, grant it only to the owning service and supply that
+requires a regular file owned by the current user with owner-only permissions.
+It resolves a relative path beside the env file and expands the secret in
+memory for Compose. It stores only the path when rewriting configuration.
+Configure the integration's Compose secret with `environment: PROVIDER_KEY`,
+grant it only to the owning service and supply that
 service with `PROVIDER_KEY_FILE=/run/secrets/provider_key`. For a service running
 directly on the host, set `PROVIDER_KEY_FILE` to the protected file instead.
 
