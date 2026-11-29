@@ -51,6 +51,7 @@ run(
     "--dry-run",
     "--format",
     "json:" + str(REPORTS / "workflows-dry-run.json"),
+    env=dict(os.environ, CAFE_TEST_PYTHON=sys.executable),
 )
 run("node", "scripts/check_bdd_reports.mjs", "fast")
 print(

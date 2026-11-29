@@ -3,8 +3,9 @@ package session
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/http/internal/response"
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/http/internal/security"
@@ -45,8 +46,7 @@ func (c Config) login(w http.ResponseWriter, r *http.Request) {
 		response.SessionUnavailable.Write(w)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: security.CookieName, Value: value, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: strings.HasPrefix(r.Header.Get("Origin"), "https://"), MaxAge: 3600})
+	http.SetCookie(w, sessionCookie(r, value, 3600))
 	response.JSON(w, 200, map[string]bool{"authenticated": true})
 }
 
@@ -72,7 +72,21 @@ func (c Config) logout(w http.ResponseWriter, r *http.Request) {
 		response.SessionUnavailable.Write(w)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: security.CookieName, Value: "", Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, sessionCookie(r, "", -1))
 	response.JSON(w, 200, map[string]bool{"authenticated": false})
+}
+
+// Permit HTTP cookies on approved loopback and Docker host development origins.
+func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	cookie := &http.Cookie{
+		Name: security.CookieName, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: true,
+	}
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	if r.TLS == nil && err == nil && origin.Scheme == "http" {
+		host := origin.Hostname()
+		cookie.Secure = host != "localhost" && host != "host.docker.internal" &&
+			!net.ParseIP(host).IsLoopback()
+	}
+	return cookie
 }

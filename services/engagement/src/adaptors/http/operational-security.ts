@@ -11,7 +11,7 @@ export function server(key: string, diagnostics: () => Promise<unknown>) {
   if (key.length < 32) throw new Error('A development service key is required');
   return createServer((request, response) => {
     void (async () => {
-      const path = new URL(request.url ?? '/', 'http://internal').pathname;
+      const path = new URL(request.url ?? '/', 'https://diagnostics.invalid').pathname;
       if (path === '/healthz' && request.method === 'GET') {
         json(response, 200, { status: 'ok', language: 'typescript' });
         return;

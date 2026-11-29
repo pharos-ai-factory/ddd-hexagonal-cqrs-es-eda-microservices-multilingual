@@ -88,6 +88,11 @@ boundary.
 
 ## Development workflow and evidence
 
+The development broker uses plaintext AMQP. Compose publishes its listener on
+host loopback, and containers connect over the project's Docker network. Treat
+both as trusted development networks. The catalogue permissions limit what
+each credential can do. They provide no transport encryption.
+
 After changing a subscription or request contract selection, regenerate, review
 both generated topology and permission files, then run `pnpm dev:up`. The launcher
 preserves existing credentials, generates a topology password if absent, stops the

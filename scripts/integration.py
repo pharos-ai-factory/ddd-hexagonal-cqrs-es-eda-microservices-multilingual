@@ -203,7 +203,7 @@ def execute(env_file, keep=False):
                 "--config",
                 "tests/acceptance/cucumber.mjs",
             ],
-            live,
+            dict(live, CAFE_TEST_PYTHON=sys.executable),
         )
         check(
             "Gherkin infrastructure reports",
