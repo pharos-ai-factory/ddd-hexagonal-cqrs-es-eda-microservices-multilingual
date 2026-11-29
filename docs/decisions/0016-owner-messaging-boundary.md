@@ -1,5 +1,7 @@
 # 0016 — Owner business requests enter through messaging
 
+[Decision 0032](0032-private-grpc-queries.md) adds a private gRPC listener for owner queries. Business HTTP remains at the API.
+
 Status: accepted, 9 October 2026. Supersedes the development inspection HTTP
 exception in [0007](0007-api-broker-requests.md). Refines the HTTP surface in
 [0006](0006-openapi-http-authority.md). Command execution continues to follow

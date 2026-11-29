@@ -1,0 +1,12 @@
+syntax = "proto3";
+package cafe.loyalty.queries.v1;
+
+import "cafe/requests/v1/contexts/loyalty/loyalty_queries.proto";
+import "cafe/requests/v1/contexts/loyalty/loyalty_replies.proto";
+
+service LoyaltyQueries {
+  rpc ListAccounts(cafe.loyalty.requests.v1.ListAccounts) returns (cafe.loyalty.requests.v1.Accounts);
+  rpc GetAccount(cafe.loyalty.requests.v1.GetAccount) returns (cafe.loyalty.requests.v1.LoadedAccount);
+  rpc ListRewards(cafe.loyalty.requests.v1.ListRewards) returns (cafe.loyalty.requests.v1.Rewards);
+  rpc GetReward(cafe.loyalty.requests.v1.GetReward) returns (cafe.loyalty.requests.v1.LoadedReward);
+}

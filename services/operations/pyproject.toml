@@ -9,10 +9,12 @@ dependencies = [
   "pika==1.4.4",
   "protobuf==7.36.2",
   "dependency-injector==4.49.1",
+  "grpcio==1.84.0",
 ]
 
 [dependency-groups]
 dev = [
+    "grpc-stubs==1.53.0.6",
     "mypy==2.3.1",
     "pytest==9.1.1",
     "pytest-bdd==8.1.0",

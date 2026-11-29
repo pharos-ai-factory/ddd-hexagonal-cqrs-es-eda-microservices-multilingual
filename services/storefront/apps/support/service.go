@@ -29,6 +29,7 @@ type StorefrontRuntime struct {
 	Mux             *contract.Mux
 	Databases       map[string]*postgres.ContextDatabase
 	RequestWorkers  map[string]func(context.Context, string)
+	ListenQueries   func() (func(), error)
 	URLs            map[string]string
 	subscriptions   []broker.Subscription
 	commandDecoders map[string]map[string]a.Decoder
@@ -116,6 +117,13 @@ func (s *StorefrontRuntime) Run() error {
 	gatewayURL, err := config.Secret("REALTIME_GATEWAY_URL")
 	if err != nil {
 		return err
+	}
+	if s.ListenQueries != nil {
+		closeQueries, err := s.ListenQueries()
+		if err != nil {
+			return err
+		}
+		defer closeQueries()
 	}
 	for owner, db := range s.Databases {
 		realtimeKey, err := config.Secret(strings.ToUpper(owner) + "_REALTIME_KEY")

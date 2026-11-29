@@ -28,6 +28,19 @@ host launcher uses administrator HTTP access to provision the
 [catalogue-scoped permissions](broker-permissions.md). The topology process has
 no administrator secret or management tag.
 
+## Private query certificates
+
+The Compose launcher uses OpenSSL to issue a CA and four workload certificates
+for each development project. It writes the CA certificate and leaf credentials
+to a mode-`0600` `<env-file>.query-tls.json` alongside the env file. The CA signing
+key lives only in the temporary issuance directory. Each runtime receives the
+CA certificate and its own certificate/key through secret files. Owner gRPC
+ports are private to the Compose network.
+
+The launcher regenerates the certificates within seven days of expiry. Run
+`pnpm dev:up` to apply the new credentials to the containers. The certificate
+revision in the Compose configuration triggers recreation.
+
 ## Individual developer credentials
 
 Credentials for a paid external provider are real secrets even when used for

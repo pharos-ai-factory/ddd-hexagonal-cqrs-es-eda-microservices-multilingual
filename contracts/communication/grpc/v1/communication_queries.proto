@@ -1,0 +1,10 @@
+syntax = "proto3";
+package cafe.communication.queries.v1;
+
+import "cafe/requests/v1/contexts/communication/communication_queries.proto";
+import "cafe/requests/v1/contexts/communication/communication_replies.proto";
+
+service CommunicationQueries {
+  rpc ListNotifications(cafe.communication.requests.v1.ListNotifications) returns (cafe.communication.requests.v1.Notifications);
+  rpc GetNotification(cafe.communication.requests.v1.GetNotification) returns (cafe.communication.requests.v1.LoadedNotification);
+}

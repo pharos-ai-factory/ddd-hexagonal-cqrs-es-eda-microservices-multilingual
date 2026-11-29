@@ -54,17 +54,19 @@ export class RabbitMQRequestRegistry {
       return reply(query, await bus.ask(query));
     });
   }
-  async handle(request: Request): Promise<Buffer> {
+  async dispatch(request: Request): Promise<Record<string, unknown>> {
     if (request.owner !== this.owner) throw new Error('Foreign context request');
     const handler = this.handlers.get(request.name);
     if (!handler) throw new Error('Unknown owner request');
-    let result: Record<string, unknown>;
     try {
-      result = await handler(request);
+      return await handler(request);
     } catch (error) {
       failure(this.owner, 'requests.handle', error, request.id);
-      result = { error: { code: 'temporarily_unavailable' } };
+      return { error: { code: 'temporarily_unavailable' } };
     }
+  }
+  async handle(request: Request): Promise<Buffer> {
+    const result = await this.dispatch(request);
     const reply = replyType(this.owner).fromObject({
       contractVersion: 1,
       requestId: request.id,

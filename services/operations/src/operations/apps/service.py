@@ -1,6 +1,7 @@
 """Python composition root: exactly Preparation and Collection."""
 
 from contextlib import asynccontextmanager, ExitStack
+from concurrent.futures import ThreadPoolExecutor
 from asyncio import to_thread
 from collections.abc import AsyncIterator, Callable
 from functools import partial
@@ -13,6 +14,7 @@ from operations.contexts.collection.adaptors.messaging import open_pickup_codec
 from operations.adaptors.diagnostics import diagnostics
 from operations.adaptors.realtime.gateway_relay import relay as realtime_relay
 from operations.adaptors.messaging.rabbitmq_outbox_relay import relay
+from operations.adaptors.messaging.query_grpc import server as query_server
 from operations.adaptors.http.operational_security import authenticate
 from operations.adaptors.messaging.rabbitmq_reply_relay import relay as reply_relay
 from operations.foundation.secrets import secret
@@ -47,6 +49,12 @@ def configure_app(resources: ExitStack) -> FastAPI:
     subscriptions = (*preparation_di.subscriptions(preparation), *collection_di.subscriptions(collection))
     preparation_requests = preparation_di.requests(preparation)
     collection_requests = collection_di.requests(collection)
+    address = os.environ.get("QUERY_GRPC_LISTEN_ADDR")
+    query_tls = (
+        tuple(secret(name).encode() for name in ("QUERY_GRPC_CA", "QUERY_GRPC_CERT", "QUERY_GRPC_KEY"))
+        if address
+        else None
+    )
     stop = Event()
     workers: list[Thread] = []
 
@@ -57,7 +65,16 @@ def configure_app(resources: ExitStack) -> FastAPI:
             workers.append(thread)
             thread.start()
 
+        listeners = ExitStack()
         try:
+            if address and query_tls:
+                executor = listeners.enter_context(ThreadPoolExecutor(max_workers=16))
+                ca, certificate, key = query_tls
+                listener = query_server(
+                    executor, address, ca, certificate, key, preparation_requests, collection_requests
+                )
+                listeners.callback(lambda: listener.stop(12).wait())
+                listener.start()
             start(partial(preparation_requests.run, secret("PREPARATION_BROKER_URL"), stop))
             start(partial(collection_requests.run, secret("COLLECTION_BROKER_URL"), stop))
             for owner, database in databases.items():
@@ -90,10 +107,13 @@ def configure_app(resources: ExitStack) -> FastAPI:
             stop.set()
 
             def close() -> None:
-                for worker in workers:
-                    if worker.ident is not None:
-                        worker.join()
-                resources.close()
+                try:
+                    listeners.close()
+                finally:
+                    for worker in workers:
+                        if worker.ident is not None:
+                            worker.join()
+                    resources.close()
 
             await to_thread(close)
 
