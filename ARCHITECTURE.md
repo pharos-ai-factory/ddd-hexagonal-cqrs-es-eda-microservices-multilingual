@@ -95,8 +95,9 @@ Protobuf type declarations stay in the adaptor ring.
 
 The Go API owns technical sessions in Valkey and has no business database. It
 maps only known OpenAPI operations, authenticates the caller and translates HTTP
-requests into typed Protobuf commands and queries. Owner-side adaptors translate
-those messages into plain application types. A dedicated API broker
+requests into typed Protobuf commands and queries. It sends queries through private
+gRPC by default. Owner-side adaptors translate those messages into plain application
+types. For commands and legacy RabbitMQ queries, a dedicated API broker
 credential can publish requests and consume replies; owner credentials retain
 context authority. Command identity, expected version and correlation survive
 translation. Success reports a committed owner outcome; a timeout remains uncertain

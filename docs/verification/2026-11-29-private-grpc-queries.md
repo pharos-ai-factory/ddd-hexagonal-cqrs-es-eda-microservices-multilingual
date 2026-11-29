@@ -37,3 +37,11 @@ atomically replaces the set when it is invalid or nearing expiry.
   was blocked in PostgreSQL, then completed after shutdown began and after
   Compose's previous 10-second stop window. All 16 RPCs, 31 live OpenAPI
   operations, browser journeys and session revocation passed again.
+
+## Documentation audit, 30 November 2026
+
+The contributor workflow, query recipe, café walkthrough and contract guides
+now describe private gRPC as the default for API-to-owner queries. The recipe
+places the typed RPC declaration before contract generation and retains the
+RabbitMQ query compatibility instructions. `pnpm check --changed` passed,
+including the documentation build and its link and source-excerpt checks.

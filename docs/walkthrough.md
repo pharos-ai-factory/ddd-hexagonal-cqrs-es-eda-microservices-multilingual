@@ -58,10 +58,13 @@ rejected. The demo performs the first of these checks.
 ## 3. Follow a query back to its read model
 
 Use `GET /api/v1/ordering/orders/{id}` and run `pnpm context ordering`.
-The API sends the owner query through RabbitMQ. Ordering's messaging/query
-adaptors construct `GetOrderQuery`; the
+The Go API calls Ordering's `GetOrder` RPC on Storefront over private gRPC.
+The [owner gRPC adaptor](../services/storefront/adaptors/messaging/querygrpc/server.go)
+dispatches to the same owner query registration used by the RabbitMQ compatibility
+path. The registration parses the input into `GetOrderQuery`. The
 [query handler](../services/storefront/contexts/ordering/application/queries/get_order.go)
-reads through `OrderReadRepository` and returns an application-owned `OrderView`.
+reads through `OrderReadRepository` and returns the generated plain
+`GetOrderResponse` with a `LoadedOrder` on success.
 
 The [PostgreSQL read repository](../services/storefront/contexts/ordering/adaptors/persistence/postgres/order_read_repository.go)
 validates the stored Order before selecting view fields. It preserves the root

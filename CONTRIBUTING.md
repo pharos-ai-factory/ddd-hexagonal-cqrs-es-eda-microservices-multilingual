@@ -124,6 +124,7 @@ receipt identities survive class or file renames.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | HTTP operation                | `contracts/<context>/http_api/`                                                                               | Update API HTTP translation, owner messaging mappings and frontend calls; run `pnpm generate:http`     |
 | Published command/query/event | `contracts/<context>/messaging/{commands,queries,integration_events}/` and owner envelopes in `messaging/v1/` | Update boundary decoders/mappings and run `pnpm generate:contracts`                                    |
+| Private owner query RPC       | `contracts/<context>/grpc/v1/`                                                                                | Add the typed unary method and run `pnpm generate:contracts`                                           |
 | Browser projection            | `contracts/<context>/realtime/`                                                                               | Update atomic publication and browser mapping; run `pnpm generate:contracts`                           |
 | Private queued command/event  | Owning context's `adaptors/messaging/`                                                                        | Preserve stored-byte compatibility, codec tests and historical fixtures; run `pnpm generate:contracts` |
 | Database evolution            | Owning persistence adaptor's migration manifest and SQL                                                       | Append a checksummed migration and run `pnpm generate:contracts`; use administrative migration tooling |
@@ -140,8 +141,10 @@ dependency lockfiles and Next.js' required `next-env.d.ts` retain their standard
 names. Required command/query Protobuf scalars have explicit
 presence and the `required_input` annotation; optional additions stay optional
 and zero remains a valid supplied value. Generated Protobuf bindings stay in
-adaptors. The API-to-owner transport is RabbitMQ, with anti-corruption mapping at
-both ends. Frontend HTTP calls use the generated operation client.
+adaptors. The API uses private gRPC for synchronous owner queries and RabbitMQ
+for durable commands. Existing RabbitMQ query contracts remain available for
+compatibility. Frontend HTTP calls use the generated operation client. See
+[decision 0032](docs/decisions/0032-private-grpc-queries.md).
 
 Published events use annotated owner Protobuf schemas and generated plain DTOs,
 typed adaptor codecs and publication factories. Plain DTOs live in service-local
