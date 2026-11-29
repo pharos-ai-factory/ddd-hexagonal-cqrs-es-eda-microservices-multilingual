@@ -15,7 +15,13 @@ import urllib.error
 import urllib.request
 from broker_permissions import GENERATED
 from contract_sources import OWNERS
-from secret_files import atomic_private_write, compose_environment, read_configuration, resolve_files
+from secret_files import (
+    atomic_private_write,
+    compose_environment,
+    configuration_write_path,
+    read_configuration,
+    resolve_files,
+)
 from query_tls import compose_credentials
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +46,11 @@ def free_port():
 
 
 def configure(path, disposable=False):
-    values = read_configuration(path) if path.exists() or path.is_symlink() else {}
+    path = configuration_write_path(path)
+    try:
+        values = read_configuration(path)
+    except FileNotFoundError:
+        values = {}
     for key in (
         "POSTGRES_PASSWORD",
         "BROKER_PASSWORD",
@@ -87,6 +97,7 @@ def compose_env(path):
 def compose(path, action, *args, **kwargs):
     if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
         raise ValueError("Unknown development Compose action")
+    path = Path(path).absolute()
     if "env" not in kwargs:
         kwargs["env"] = compose_env(path)
     return subprocess.run(
@@ -221,7 +232,12 @@ def test_environment(values):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("configure", "up", "down", "logs"))
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".local/dev.env")
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=ROOT / ".local/dev.env",
+        help="configure and up write configuration beneath this checkout's .local directory",
+    )
     args = parser.parse_args()
     if args.action == "configure":
         configure(args.env_file)

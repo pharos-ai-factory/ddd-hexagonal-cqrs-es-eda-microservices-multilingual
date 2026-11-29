@@ -106,6 +106,7 @@ def watch(services, env_file):
         raise ValueError("Unknown development service")
     from dev import compose_env, up
 
+    env_file = Path(env_file).absolute()
     up(env_file)
 
     checks = subprocess.Popen(
@@ -156,7 +157,12 @@ def main():
     sub.add_parser("doctor")
     watching = sub.add_parser("watch")
     watching.add_argument("services", nargs="*")
-    watching.add_argument("--env-file", type=Path, default=ROOT / ".local/dev.env")
+    watching.add_argument(
+        "--env-file",
+        type=Path,
+        default=ROOT / ".local/dev.env",
+        help="write configuration beneath this checkout's .local directory",
+    )
     args = parser.parse_args()
     if args.action == "doctor":
         raise SystemExit(doctor())

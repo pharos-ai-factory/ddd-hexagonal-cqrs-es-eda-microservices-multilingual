@@ -6,6 +6,14 @@ continue to work. Every write replaces the env file atomically with mode `0600`;
 symlink targets are rejected. Configuration changes do not rotate passwords
 already stored inside PostgreSQL or RabbitMQ.
 
+The configure, up, watch and integration commands generate configuration inside
+the current checkout's `.local/` directory. Pass an absolute path or a
+`--env-file` path relative to the current directory, for example
+`.local/another/dev.env` from the checkout root. Use real directories beneath
+`.local/`. Commands that read configuration, such as logs, down and replay,
+can select an existing env file outside this boundary, including one in another
+worktree. Refer to individual external credentials using `NAME_FILE`.
+
 The development launcher reads the protected configuration and supplies secrets
 only to the Compose process. Compose secrets with `environment` sources mount
 credentials as files owned by the receiving runtime user, with mode `0400`.
@@ -32,10 +40,15 @@ no administrator secret or management tag.
 
 The Compose launcher uses OpenSSL to issue a CA and four workload certificates
 for each development project. It writes the CA certificate and leaf credentials
-to a mode-`0600` `<env-file>.query-tls.json` alongside the env file. The CA signing
-key lives only in the temporary issuance directory. Each runtime receives the
-CA certificate and its own certificate/key through secret files. Owner gRPC
-ports are private to the Compose network.
+to a mode-`0600` `<env-file>.query-tls.json` alongside the env file under
+`.local/`. Compose commands such as logs and down can reuse a sidecar alongside
+an external env file when it is a private regular file owned by the current user.
+The launcher checks that the leaf certificates chain to the supplied CA and
+match their workload identities and keys. Issue or renew sidecars with an env
+file inside `.local/`. The launcher keeps its CA signing key only in the
+temporary issuance directory. Each runtime receives the CA certificate and its
+own certificate/key through secret files. Owner gRPC ports are private to the
+Compose network.
 
 The launcher validates the full set before use. It replaces incomplete or
 invalid credentials atomically and renews the set when any certificate is
@@ -53,10 +66,11 @@ production secret store and does not automatically contact paid providers.
 
 For an optional integration, add its file reference to your local configuration,
 for example `PROVIDER_KEY_FILE=/absolute/private/path/provider-key`. The launcher
-requires an owner-only regular file; a relative path is resolved beside the env
-file. It resolves the file in memory for Compose and retains only its path when
-rewriting configuration. Configure the integration's Compose secret with
-`environment: PROVIDER_KEY`, grant it only to the owning service and supply that
+requires a regular file owned by the current user with owner-only permissions.
+It resolves a relative path beside the env file and expands the secret in
+memory for Compose. It stores only the path when rewriting configuration.
+Configure the integration's Compose secret with `environment: PROVIDER_KEY`,
+grant it only to the owning service and supply that
 service with `PROVIDER_KEY_FILE=/run/secrets/provider_key`. For a service running
 directly on the host, set `PROVIDER_KEY_FILE` to the protected file instead.
 
