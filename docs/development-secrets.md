@@ -6,6 +6,14 @@ continue to work. Every write replaces the env file atomically with mode `0600`;
 symlink targets are rejected. Configuration changes do not rotate passwords
 already stored inside PostgreSQL or RabbitMQ.
 
+The configure, up, watch and integration commands generate configuration inside
+the current checkout's `.local/` directory. Pass an absolute path or a
+`--env-file` path relative to the current directory, for example
+`.local/another/dev.env` from the checkout root. Use real directories beneath
+`.local/`. Commands that read configuration, such as logs, down and replay,
+can select an existing env file outside this boundary, including one in another
+worktree. Refer to individual external credentials using `NAME_FILE`.
+
 The development launcher reads the protected configuration and supplies secrets
 only to the Compose process. Compose secrets with `environment` sources mount
 credentials as files owned by the receiving runtime user, with mode `0400`.
@@ -32,10 +40,15 @@ no administrator secret or management tag.
 
 The Compose launcher uses OpenSSL to issue a CA and four workload certificates
 for each development project. It writes the CA certificate and leaf credentials
-to a mode-`0600` `<env-file>.query-tls.json` alongside the env file. The CA signing
-key lives only in the temporary issuance directory. Each runtime receives the
-CA certificate and its own certificate/key through secret files. Owner gRPC
-ports are private to the Compose network.
+to a mode-`0600` `<env-file>.query-tls.json` alongside the env file under
+`.local/`. Compose commands such as logs and down can reuse a sidecar alongside
+an external env file when it is a private regular file owned by the current user.
+The launcher checks that the leaf certificates chain to the supplied CA and
+match their workload identities and keys. Issue or renew sidecars with an env
+file inside `.local/`. The launcher keeps its CA signing key only in the
+temporary issuance directory. Each runtime receives the CA certificate and its
+own certificate/key through secret files. Owner gRPC ports are private to the
+Compose network.
 
 The launcher validates the full set before use. It replaces incomplete or
 invalid credentials atomically and renews the set when any certificate is
@@ -46,17 +59,22 @@ The certificate revision in the Compose configuration triggers recreation.
 
 The launcher issues a separate CA and server certificate for RabbitMQ. The
 certificate identifies `rabbitmq` inside Compose and `127.0.0.1` on the host.
+Use `127.0.0.1` as the hostname in host AMQPS URLs.
 The broker receives the server certificate and key through secret files. The
 API, owners and topology receive the CA and retain their existing broker
 credentials. RabbitMQ accepts AMQP connections on its TLS listener only.
 The host launcher still provisions broker users through the loopback management
 port.
 
-The launcher stores the protected bundle beside the development env file as
-`<env-file>.broker-tls.json`. It also writes `<env-file>.broker-ca.pem` for host
-test and replay clients. The CA signing key exists only during issuance. The
-launcher renews the bundle when it approaches expiry or fails validation. Run
-`pnpm dev:up` to apply a new bundle and restart any separately launched clients.
+The launcher stores the protected bundle beside the development env file under
+`.local/` as `<env-file>.broker-tls.json`. It also writes
+`<env-file>.broker-ca.pem` for host test and replay clients. Compose commands
+that read configuration can reuse both sidecars alongside an external env file
+when the files are private, match and belong to the current user. The CA
+signing key exists only during issuance. `pnpm dev:up` renews the bundle when
+it approaches expiry or fails validation and recreates affected containers.
+Other commands use the existing files. Restart separately launched clients
+after applying a new bundle.
 
 ## Individual developer credentials
 

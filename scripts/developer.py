@@ -156,7 +156,12 @@ def main():
     sub.add_parser("doctor")
     watching = sub.add_parser("watch")
     watching.add_argument("services", nargs="*")
-    watching.add_argument("--env-file", type=Path, default=ROOT / ".local/dev.env")
+    watching.add_argument(
+        "--env-file",
+        type=Path,
+        default=ROOT / ".local/dev.env",
+        help="write configuration beneath this checkout's .local directory",
+    )
     args = parser.parse_args()
     if args.action == "doctor":
         raise SystemExit(doctor())

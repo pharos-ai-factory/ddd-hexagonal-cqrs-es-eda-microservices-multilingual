@@ -209,9 +209,7 @@ def execute(env_file, keep=False):
                 "--config",
                 "tests/acceptance/cucumber.mjs",
             ],
-            dict(
-                live, CAFE_TEST_PYTHON=sys.executable, NODE_EXTRA_CA_CERTS=environment["NODE_EXTRA_CA_CERTS"]
-            ),
+            dict(live, CAFE_TEST_PYTHON=sys.executable, BROKER_TLS_CA_FILE=environment["BROKER_TLS_CA_FILE"]),
         )
         check(
             "Gherkin infrastructure reports",
@@ -249,7 +247,12 @@ def execute(env_file, keep=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".local/integration.env")
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=ROOT / ".local/integration.env",
+        help="write disposable configuration beneath this checkout's .local directory",
+    )
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args()
     execute(args.env_file, args.keep)

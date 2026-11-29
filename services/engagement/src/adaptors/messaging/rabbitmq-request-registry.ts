@@ -1,6 +1,6 @@
 import { toOutcome } from './generated/response-payloads.js';
 import { replyType, decodeRequest, type Request } from './request-envelope.js';
-import amqp from 'amqplib';
+import { brokerConnection } from './rabbitmq-connection.js';
 
 import { replyRoute } from './reply-address.js';
 
@@ -82,9 +82,9 @@ export class RabbitMQRequestRegistry {
     const inFlight = new Set<Promise<void>>();
     const queue = 'ref.' + this.owner + (kind === 'command' ? '.commands' : '.queries');
     while (!signal.aborted) {
-      let connection: Awaited<ReturnType<typeof amqp.connect>> | undefined;
+      let connection: Awaited<ReturnType<typeof brokerConnection>> | undefined;
       try {
-        connection = await amqp.connect(url);
+        connection = await brokerConnection(url);
         const current = connection;
         const channel = await current.createConfirmChannel();
         current.on('error', (error) => failure(this.owner, 'requests.connection', error));

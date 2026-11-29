@@ -1,7 +1,8 @@
 import { confirmed } from './rabbitmq-publisher.js';
 import { failure, errorClass } from '../diagnostics.js';
 
-import amqp, { type Options } from 'amqplib';
+import { type Options } from 'amqplib';
+import { brokerConnection } from './rabbitmq-connection.js';
 
 import { createHash } from 'node:crypto';
 
@@ -41,9 +42,9 @@ export async function consume(url: string, sub: EventSubscription, signal: Abort
   const queue = 'ref.' + sub.consumer + (sub.decodeCommand ? '.command' : '');
   const inFlight = new Set<Promise<void>>();
   while (!signal.aborted) {
-    let connection: Awaited<ReturnType<typeof amqp.connect>> | undefined;
+    let connection: Awaited<ReturnType<typeof brokerConnection>> | undefined;
     try {
-      connection = await amqp.connect(url);
+      connection = await brokerConnection(url);
       const current = connection;
       const channel = await current.createConfirmChannel();
       channel.on('error', (error) => failure(sub.owner, sub.consumer, error));

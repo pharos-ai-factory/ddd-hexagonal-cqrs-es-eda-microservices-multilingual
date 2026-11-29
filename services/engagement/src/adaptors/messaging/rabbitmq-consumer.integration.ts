@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
-import amqp from 'amqplib';
+import { brokerConnection } from './rabbitmq-connection.js';
 import { consume } from './rabbitmq-consumer.js';
 import { confirmed } from './rabbitmq-publisher.js';
 import { encode } from './event-codec.js';
@@ -13,7 +13,7 @@ for (const { counter, malformed } of [
   ...[2147483647, -2147483648, 'invalid', 1.5, true, null].map((counter) => ({ counter, malformed: false })),
 ]) {
   void test(`invalid retry counter ${String(counter)} with ${malformed ? 'malformed' : 'valid'} bytes reaches quarantine`, async () => {
-    const connection = await amqp.connect(process.env.BROKER_ADMIN_URL!);
+    const connection = await brokerConnection(process.env.BROKER_ADMIN_URL!);
     const channel = await connection.createConfirmChannel();
     // Runtime workers are stopped; retain the generated queue topology and owner credential.
     const consumer = LoyaltySubscription.ISSUE_REWARD,

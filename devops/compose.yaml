@@ -41,13 +41,18 @@ services:
       BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
     secrets: [BROKER_PASSWORD, BROKER_TLS_CERT, BROKER_TLS_KEY]
     ports: ['127.0.0.1:${AMQP_PORT}:5671', '127.0.0.1:${BROKER_HTTP_PORT}:15672']
+    tmpfs: ['/run/rabbitmq-tls:mode=0700']
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/start.sh:/reference/start.sh:ro
       - ./rabbitmq/tls.conf:/etc/rabbitmq/conf.d/20-reference-tls.conf:ro
       - ./read-secret.sh:/reference/read-secret.sh:ro
     healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, check_running]
+      test:
+        [
+          CMD-SHELL,
+          'rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_protocol_listener amqp/ssl',
+        ]
       interval: 3s
       timeout: 5s
       retries: 40
@@ -230,7 +235,6 @@ services:
     environment:
       APP_ENV: development
       BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
-      NODE_EXTRA_CA_CERTS: /run/secrets/BROKER_TLS_CA
       QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
       QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
       QUERY_GRPC_CERT_FILE: /run/secrets/ENGAGEMENT_QUERY_GRPC_CERT

@@ -20,6 +20,7 @@ from secret_files import (
     atomic_private_write,
     broker_url,
     compose_environment,
+    configuration_write_path,
     read_configuration,
     resolve_files,
 )
@@ -47,7 +48,11 @@ def free_port():
 
 
 def configure(path, disposable=False):
-    values = read_configuration(path) if path.exists() or path.is_symlink() else {}
+    path = configuration_write_path(path)
+    try:
+        values = read_configuration(path)
+    except FileNotFoundError:
+        values = {}
     for key in (
         "POSTGRES_PASSWORD",
         "BROKER_PASSWORD",
@@ -87,8 +92,12 @@ def load(path):
     return resolve_files(read_configuration(path), path.parent)
 
 
-def compose_env(path):
-    return compose_environment(load(path), OWNERS) | compose_credentials(path) | broker_credentials(path)
+def compose_env(path, *, renew_broker=False):
+    return (
+        compose_environment(load(path), OWNERS)
+        | compose_credentials(path)
+        | broker_credentials(path, renew=renew_broker)
+    )
 
 
 def compose(path, action, *args, **kwargs):
@@ -149,7 +158,17 @@ def broker_users(values):
 
 def up(path):
     values = configure(path)
-    compose(path, "up", "-d", "--wait", "postgres", "rabbitmq", "valkey", "realtime-history")
+    compose(
+        path,
+        "up",
+        "-d",
+        "--wait",
+        "postgres",
+        "rabbitmq",
+        "valkey",
+        "realtime-history",
+        env=compose_env(path, renew_broker=True),
+    )
     # Upgrade existing demonstration databases using the administrator, before runtime startup.
     from migrate import migrate
 
@@ -207,7 +226,6 @@ def test_environment(values, env_file):
         APP_ENV="development",
         CAFE_DISPOSABLE_PROJECT=values["COMPOSE_PROJECT_NAME"],
         BROKER_TLS_CA_FILE=str(ca_file),
-        NODE_EXTRA_CA_CERTS=str(ca_file),
     )
     for owner in OWNERS:
         prefix = owner.upper()
@@ -231,7 +249,12 @@ def test_environment(values, env_file):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("configure", "up", "down", "logs"))
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".local/dev.env")
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=ROOT / ".local/dev.env",
+        help="configure and up write configuration beneath this checkout's .local directory",
+    )
     args = parser.parse_args()
     if args.action == "configure":
         configure(args.env_file)

@@ -39,7 +39,7 @@ def main():
         raise AssertionError("RabbitMQ TLS accepted the wrong identity or trust root")
 
     protocols = {listener["protocol"] for listener in broker(values, "overview")["listeners"]}
-    assert "amqp/ssl" in protocols and "amqp" not in protocols
+    assert protocols == {"amqp/ssl", "clustering", "http", "http/prometheus"}
     expected = {f"cafe_{owner}" for owner in (*OWNERS, "api")}
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
@@ -47,7 +47,10 @@ def main():
             connection for connection in broker(values, "connections") if connection["user"] in expected
         ]
         if expected <= {connection["user"] for connection in active}:
-            assert all(connection["ssl"] for connection in active)
+            assert all(
+                connection["ssl"] and connection["ssl_protocol"] in ("tlsv1.2", "tlsv1.3")
+                for connection in active
+            )
             print("Verified RabbitMQ TLS listener, certificate and all owner/API connections")
             return
         time.sleep(0.25)
