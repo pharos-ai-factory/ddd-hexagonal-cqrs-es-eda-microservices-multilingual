@@ -6,6 +6,7 @@ import (
 	runtimeconfig "github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/config"
 	web "github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/http"
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/messaging"
+	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/messaging/querygrpc"
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/adaptors/sessions"
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/api/apps/support"
 	"go.uber.org/fx"
@@ -50,11 +51,11 @@ func workers(lifecycle fx.Lifecycle, scope *support.ResourceScope, _ *sessions.V
 	scope.Add(group.Close)
 	return group
 }
-func server(lifecycle fx.Lifecycle, group *support.WorkerGroup, store *sessions.ValkeySessionStore, requests *messaging.RabbitMQRequestClient, settings APISettings) *http.Server {
+func server(lifecycle fx.Lifecycle, group *support.WorkerGroup, store *sessions.ValkeySessionStore, broker *messaging.RabbitMQRequestClient, requests *querygrpc.Client, settings APISettings) *http.Server {
 	owners := []string{"menu", "ordering", "preparation", "collection", "loyalty", "communication"}
 	lifecycle.Append(fx.Hook{OnStart: func(context.Context) error {
 		group.Start(store.Run)
-		group.Start(func(ctx context.Context) { requests.Run(ctx, settings["API_BROKER_URL"], owners) })
+		group.Start(func(ctx context.Context) { broker.Run(ctx, settings["API_BROKER_URL"], owners) })
 		return nil
 	}})
 	config := web.Config{Diagnostics: func(ctx context.Context) (any, error) { return store.Diagnostics(ctx) }, Sessions: store,
@@ -64,7 +65,7 @@ func server(lifecycle fx.Lifecycle, group *support.WorkerGroup, store *sessions.
 		ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second}
 }
 func composition() fx.Option {
-	return fx.Options(fx.Provide(settings, sessionStore, workers, messaging.NewClient, server), fx.Invoke(support.Serve))
+	return fx.Options(fx.Provide(settings, sessionStore, workers, messaging.NewClient, requestTransport, server), fx.Invoke(support.Serve))
 }
 func main() {
 	if err := support.Run(composition()); err != nil {

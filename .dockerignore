@@ -1,6 +1,7 @@
 .git
 .tools
 .local
+**/*.query-tls.json
 .rspress
 node_modules
 **/node_modules

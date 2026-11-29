@@ -16,6 +16,7 @@ import urllib.request
 from broker_permissions import GENERATED
 from contract_sources import OWNERS
 from secret_files import atomic_private_write, compose_environment, read_configuration, resolve_files
+from query_tls import compose_credentials
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = {
@@ -79,8 +80,13 @@ def load(path):
     return resolve_files(read_configuration(path), path.parent)
 
 
+def compose_env(path):
+    return compose_environment(load(path), OWNERS) | compose_credentials(path)
+
+
 def compose(path, *args, **kwargs):
-    kwargs.setdefault("env", compose_environment(load(path), OWNERS))
+    if "env" not in kwargs:
+        kwargs["env"] = compose_env(path)
     return subprocess.run(
         ["docker", "compose", "--env-file", str(path), "-f", str(ROOT / "devops/compose.yaml"), *args],
         cwd=ROOT,

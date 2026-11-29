@@ -65,6 +65,10 @@ separate command/subscriber transactions.
 context/principal audiences, gateway-derived Centrifugo channels and typed frontend
 message handlers without client-selected subscriptions.
 
+[0032 — Private gRPC for owner queries](0032-private-grpc-queries.md) makes direct
+mutual-TLS gRPC the development API's read transport and retains the published
+RabbitMQ query path for compatibility.
+
 ## Foundations and public boundaries
 
 [0025 — Repository documentation site](0025-repository-documentation-site.md)

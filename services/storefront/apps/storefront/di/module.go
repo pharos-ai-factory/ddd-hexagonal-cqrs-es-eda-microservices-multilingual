@@ -18,6 +18,6 @@ func Module() fx.Option {
 		}),
 		menuModule(),
 		orderingModule(),
-		fx.Invoke(startService),
+		fx.Invoke(configureQueryTransport, startService),
 	)
 }

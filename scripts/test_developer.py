@@ -31,6 +31,8 @@ class DeveloperTests(unittest.TestCase):
                 _, files = render(kind, context, "ExampleUseCase")
                 self.assertIn("registration.txt", files)
                 self.assertTrue(any("test" in name for name in files))
+                if kind == "query":
+                    self.assertIn(f"cafe.{context}.requests.v1.LoadedExampleUseCase", files["grpc.proto.txt"])
         with self.assertRaises(ValueError):
             render("command", "ordering", "../escape")
 
