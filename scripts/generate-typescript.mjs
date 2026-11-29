@@ -1,8 +1,8 @@
 import protobuf from 'protobufjs';
 import { writeFile, mkdir, rm } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-const groups = JSON.parse(execFileSync('python3', ['scripts/contract_sources.py'], { encoding: 'utf8' }));
+const groups = JSON.parse(readFileSync(0, 'utf8'));
 for (const [name, group] of Object.entries(groups)) {
   if (
     ['events', 'realtime'].includes(name) ||

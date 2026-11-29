@@ -51,18 +51,20 @@ def generate_selected(plugin, root=ROOT):
                         ]
                     elif service == "operations":
                         arguments += [f"--python_out={generated}", f"--pyi_out={generated}"]
+                    if service in ("storefront", "operations"):
+                        subprocess.run([*arguments, *names], cwd=root, check=True)
                     else:
-                        arguments = [
-                            "node",
-                            "scripts/descriptor_json.mjs",
-                            str(descriptor),
-                            str(generated / (kind + ".json")),
-                        ]
-                    subprocess.run(
-                        arguments + (names if service in ("storefront", "operations") else []),
-                        cwd=root,
-                        check=True,
-                    )
+                        with (
+                            descriptor.open("rb") as source,
+                            (generated / (kind + ".json")).open("wb") as target,
+                        ):
+                            subprocess.run(
+                                ["node", "scripts/descriptor_json.mjs"],
+                                stdin=source,
+                                stdout=target,
+                                cwd=root,
+                                check=True,
+                            )
                 managed = (
                     output / ("cafe/v1" if kind == "events" else "cafe/realtime/v1")
                     if service == "operations"

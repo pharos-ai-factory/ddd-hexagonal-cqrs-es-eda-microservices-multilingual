@@ -142,7 +142,8 @@ def command_subscriptions(root=ROOT) -> list[dict]:
     return [item for item in subscriptions(root) if "command" in item]
 
 
-if __name__ == "__main__":
+def typescript_manifest():
+    """Describe the contract sources and subscriptions used by the TypeScript tooling."""
     groups = {}
     for kind in (*ENTRYPOINTS, *(owner + "_private" for owner in PRIVATE)):
         groups[kind] = {
@@ -153,4 +154,8 @@ if __name__ == "__main__":
 
     groups["requests"]["owners"] = OWNED
     groups["events"]["subscriptions"] = catalogue("topology")
-    print(json.dumps(groups))
+    return groups
+
+
+if __name__ == "__main__":
+    print(json.dumps(typescript_manifest()))

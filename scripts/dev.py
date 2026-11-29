@@ -79,10 +79,20 @@ def load(path):
     return resolve_files(read_configuration(path), path.parent)
 
 
-def compose(path, *args, **kwargs):
+def compose(path, action, *args, **kwargs):
+    if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
+        raise ValueError("Unknown development Compose action")
     kwargs.setdefault("env", compose_environment(load(path), OWNERS))
     return subprocess.run(
-        ["docker", "compose", "--env-file", str(path), "-f", str(ROOT / "devops/compose.yaml"), *args],
+        [
+            "docker",
+            "compose",
+            "--env-file=" + str(path),
+            "-f",
+            str(ROOT / "devops/compose.yaml"),
+            action,
+            *args,
+        ],
         cwd=ROOT,
         check=True,
         **kwargs,

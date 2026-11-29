@@ -2,11 +2,11 @@
 """Run the same HTTP behaviour contract against any language implementation."""
 
 import argparse
+from contextlib import closing
+import http.client
 import json
 from pathlib import Path
 import time
-import urllib.error
-import urllib.request
 import uuid
 from dev import ROOT, load
 
@@ -15,6 +15,21 @@ class Client:
     def __init__(self, values):
         self.values = values
         self.correlation = str(uuid.uuid4())
+
+    @staticmethod
+    def request_json(port, path, body, headers, timeout):
+        try:
+            port = int(port)
+        except ValueError:
+            raise ValueError("Journey endpoint requires a valid loopback port") from None
+        if not 1 <= port <= 65535:
+            raise ValueError("Journey endpoint requires a valid loopback port")
+        method = "POST" if body is not None else "GET"
+        data = json.dumps(body).encode() if body is not None else None
+        with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)) as connection:
+            connection.request(method, path, body=data, headers=headers)
+            with connection.getresponse() as response:
+                return response.status, json.load(response)
 
     def request(self, service, path, body=None, version=None, key=None, allowed=(200,)):
         headers = {"Authorization": "Bearer " + self.values["API_KEY"], "X-Correlation-ID": self.correlation}
@@ -26,20 +41,10 @@ class Client:
                     "If-Match": str(version),
                 }
             )
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.values['API_PORT']}/api{path}",
-            data=None if body is None else json.dumps(body).encode(),
-            headers=headers,
-        )
-        try:
-            response = urllib.request.urlopen(request, timeout=10)
-        except urllib.error.HTTPError as error:
-            response = error
-        with response:
-            result = json.load(response)
-            if response.status not in allowed:
-                raise AssertionError(f"{path}: HTTP {response.status}: {result}")
-            return result
+        status, result = self.request_json(self.values["API_PORT"], "/api" + path, body, headers, 10)
+        if status not in allowed:
+            raise AssertionError(f"{path}: HTTP {status}: {result}")
+        return result
 
     def await_command(self, service, path, body, version):
         deadline = time.monotonic() + 30
@@ -67,16 +72,14 @@ class Client:
             time.sleep(0.1)
 
     def provider(self, path, body=None):
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.values['DELIVERY_PORT']}{path}",
-            data=None if body is None else json.dumps(body).encode(),
-            headers={
-                "Authorization": "Bearer " + self.values["DELIVERY_KEY"],
-                "Content-Type": "application/json",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return json.load(response)
+        headers = {
+            "Authorization": "Bearer " + self.values["DELIVERY_KEY"],
+            "Content-Type": "application/json",
+        }
+        status, result = self.request_json(self.values["DELIVERY_PORT"], path, body, headers, 5)
+        if not 200 <= status < 300:
+            raise AssertionError(f"{path}: HTTP {status}")
+        return result
 
 
 def run(values, recovery=None):

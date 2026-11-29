@@ -7,7 +7,7 @@ import { navigation, sidebar } from './navigation';
 import { checkConceptLanguages, checkExamples } from './check-examples';
 
 const output = path.resolve('.local/docs/generated');
-const pages = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+const pages = execFileSync('/usr/bin/git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
   encoding: 'utf8',
 })
   .split('\0')

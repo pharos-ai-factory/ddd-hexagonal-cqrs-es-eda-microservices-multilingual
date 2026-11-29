@@ -149,7 +149,7 @@ def snapshot(root):
 def checkout(ref, target):
     """Export only specifications and fixtures; never execute code from the baseline."""
     commit = subprocess.check_output(
-        ["git", "rev-parse", "--verify", ref + "^{commit}"], cwd=ROOT, text=True
+        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], cwd=ROOT, text=True
     ).strip()
     names = subprocess.check_output(
         ["git", "ls-tree", "-r", "--name-only", commit, "--", "contracts", "services"], cwd=ROOT, text=True
