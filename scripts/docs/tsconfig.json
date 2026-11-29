@@ -4,10 +4,11 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
     "esModuleInterop": true,
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["*.ts", "../../rspress.config.ts"]
+  "include": ["*.ts", "*.tsx", "../../rspress.config.ts"]
 }

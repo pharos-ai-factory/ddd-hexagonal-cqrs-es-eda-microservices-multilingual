@@ -25,6 +25,7 @@ export default tseslint.config(
       'tests/**/*.ts',
       'scripts/browser/**/*.ts',
       'scripts/docs/**/*.ts',
+      'scripts/docs/**/*.tsx',
       'rspress.config.ts',
     ],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
