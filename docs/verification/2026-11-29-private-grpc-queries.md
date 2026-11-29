@@ -21,3 +21,19 @@ The checks used the working-tree change on `b6b40bd039a135676ff5d52cd923aa2a0191
 
 The [transport decision](../decisions/0032-private-grpc-queries.md) documents
 default enrolment, compatibility and rollback.
+
+## Review fixes
+
+Tested the follow-up as a working-tree change on `3490d5c`. The three owner
+workloads now have 35 seconds to drain queries and close their resources.
+The development launcher validates all workload credentials before reuse and
+atomically replaces the set when it is invalid or nearing expiry.
+
+- `pnpm verify` passed, including 180 script tests and 54 fast Gherkin scenarios.
+  The five credential tests also passed with both OpenSSL and macOS LibreSSL.
+  They cover valid reuse, corrupt or incomplete files, mismatched keys, leaf
+  renewal and symlink refusal.
+- `pnpm test:integration` passed on `builder-m3`. A real Storefront gRPC read
+  was blocked in PostgreSQL, then completed after shutdown began and after
+  Compose's previous 10-second stop window. All 16 RPCs, 31 live OpenAPI
+  operations, browser journeys and session revocation passed again.

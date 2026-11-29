@@ -37,9 +37,10 @@ key lives only in the temporary issuance directory. Each runtime receives the
 CA certificate and its own certificate/key through secret files. Owner gRPC
 ports are private to the Compose network.
 
-The launcher regenerates the certificates within seven days of expiry. Run
-`pnpm dev:up` to apply the new credentials to the containers. The certificate
-revision in the Compose configuration triggers recreation.
+The launcher validates the full set before use. It replaces incomplete or
+invalid credentials atomically and renews the set when any certificate is
+within seven days of expiry. Run `pnpm dev:up` to apply the new credentials.
+The certificate revision in the Compose configuration triggers recreation.
 
 ## Individual developer credentials
 
