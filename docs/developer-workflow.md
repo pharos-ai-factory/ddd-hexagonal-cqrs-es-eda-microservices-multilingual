@@ -302,11 +302,13 @@ reply and RPC schema fragments and imports the generated application types.
 
 1. Edit the owning OpenAPI fragment under `contracts/<context>/http_api/`.
    For an API-to-owner operation, also update the owner's published Protobuf
-   request/reply sources. These describe separate boundaries.
-2. Update the API's explicit translation and owner messaging adaptors.
-   Keep generated messages outside application/domain packages. The API sends
-   business commands and queries through RabbitMQ. Owner services expose only
-   health and diagnostics over HTTP; inspect business state through the API.
+   request/reply sources and the private gRPC method for a new query. These
+   describe separate boundaries.
+2. Update the API's explicit translation and the relevant owner adaptors.
+   Keep generated messages outside application/domain packages. The API calls
+   synchronous owner queries over private gRPC and sends durable commands through
+   RabbitMQ. Existing RabbitMQ query contracts remain supported. Owner services
+   expose only health and diagnostics over HTTP.
 3. Give each operation one declared tag: its context name for business HTTP, or
    `session`, `realtime` or `operational` for technical HTTP. Run
    `pnpm generate:contracts` for a combined change, or `pnpm generate:http` for

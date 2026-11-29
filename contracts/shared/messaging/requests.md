@@ -1,9 +1,11 @@
 # Commands, queries and replies
 
-The Go API translates its OpenAPI HTTP boundary into versioned Protobuf requests
-and sends them to the owning context through RabbitMQ. An owner-side adaptor
-translates the wire payload into a plain application command or query. Domain
-and application packages keep their existing transport-independent types.
+This guide covers commands and compatibility queries sent through RabbitMQ.
+For those requests, the Go API maps OpenAPI HTTP input to versioned Protobuf
+and sends it to the owning context. An owner adaptor translates the wire
+payload into a plain application command or query. The API uses
+[private gRPC](../../../docs/decisions/0032-private-grpc-queries.md)
+by default for synchronous owner queries.
 
 ```text
 HTTP request → API boundary translation → Protobuf request → RabbitMQ

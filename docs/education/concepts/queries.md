@@ -3,6 +3,9 @@
 A query has a schema-defined input and response. This recipe follows `GetOrder`
 (Go), `GetTicket` (Python) and `GetReward` (TypeScript). Each handler uses a named
 read repository and returns its generated response with the stored revision.
+The API calls these reads over private gRPC by default. Both transports share
+the owner registration and handler. [Decision 0032](../../decisions/0032-private-grpc-queries.md)
+defines the private gRPC and RabbitMQ compatibility paths.
 
 ## 1. Name the owner and read policy
 
@@ -72,10 +75,16 @@ repeated fields are generated recursively. `required_output` requires a successf
 loaded response to supply its state. Optional fields retain their presence;
 for example, an absent continuation differs from a present empty string.
 
-## 3. Add the envelope alternatives
+## 3. Declare the gRPC method and RabbitMQ envelope alternatives
 
-Add the input to `Query.payload` and its success message to `Reply.payload` in
-`messaging/v1/<owner>_requests.proto`. Keep the shared `RequestError` alternative.
+Add a typed unary method to `contracts/<owner>/grpc/v1/<owner>_queries.proto`
+using the owner input and success message. See
+[OrderingQueries](../../../contracts/ordering/grpc/v1/ordering_queries.proto)
+for an example. Generation checks that each owner query has a matching RPC.
+
+For the RabbitMQ contract, add the input to `Query.payload` and its success message
+to `Reply.payload` in `messaging/v1/<owner>_requests.proto`. Keep the shared
+`RequestError` alternative.
 Allocate unused field numbers and preserve historical identities. Generation
 checks that `response` identifies exactly one success alternative in this owner.
 
@@ -236,8 +245,8 @@ Add the owner OpenAPI operation and the API's explicit operation-to-owner
 [contract mapping](../../../services/api/adaptors/http/backend/contract_mappings.json).
 Generate again, then use the generated frontend operation client. HTTP remains
 its own boundary. The Go API translates the typed gRPC result into that HTTP
-shape. Declare the method in the owner's `grpc/v1` contract and run
-`pnpm generate:contracts` to check that the method and query schema agree.
+shape. Exercise the private gRPC route and verify the published RabbitMQ
+query contract against its compatibility fixtures.
 
 Test successful and missing reads, repository failures, corrupt stored authority,
 nested fields, optional presence, numeric bounds and complete/paginated lists.
