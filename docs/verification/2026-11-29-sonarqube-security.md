@@ -69,7 +69,7 @@ resolution. Check the analysed commit in the SonarQube branch summary.
 Local workflow validation passed with `actionlint` 1.7.12 and
 `pnpm check --changed`.
 
-The job imports Go test profiles for API and Storefront, Coverage.py XML for
-Operations and the Python tooling, and Node LCOV for Engagement and Web. It
-runs the existing test suites before scanning and keeps the reports under
-`.local/sonar/`.
+A read-only job runs the test suites and uploads four reports. The scan job
+imports Go test profiles for API and Storefront, Coverage.py XML for Operations
+and the Python tooling, and Node LCOV for Engagement and Web. Only the scan
+job can request a SonarQube token.
