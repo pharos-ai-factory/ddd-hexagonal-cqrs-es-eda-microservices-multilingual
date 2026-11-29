@@ -76,7 +76,7 @@ func (c Config) logout(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, 200, map[string]bool{"authenticated": false})
 }
 
-// Permit HTTP cookies only on the documented loopback development origins.
+// Permit HTTP cookies on approved loopback and Docker host development origins.
 func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 	cookie := &http.Cookie{
 		Name: security.CookieName, Value: value, Path: "/", MaxAge: maxAge,
@@ -85,7 +85,8 @@ func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 	origin, err := url.Parse(r.Header.Get("Origin"))
 	if r.TLS == nil && err == nil && origin.Scheme == "http" {
 		host := origin.Hostname()
-		cookie.Secure = host != "localhost" && !net.ParseIP(host).IsLoopback()
+		cookie.Secure = host != "localhost" && host != "host.docker.internal" &&
+			!net.ParseIP(host).IsLoopback()
 	}
 	return cookie
 }

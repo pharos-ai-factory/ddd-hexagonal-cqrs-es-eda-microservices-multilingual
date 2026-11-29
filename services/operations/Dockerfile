@@ -4,5 +4,6 @@ WORKDIR /app
 COPY services/operations/pyproject.toml services/operations/uv.lock ./
 RUN uv sync --frozen --no-dev --no-build --no-install-project && useradd --uid 10001 --create-home reference
 COPY services/operations/src ./src
+ENV PYTHONPATH=/app/src
 USER 10001:10001
-CMD ["/app/.venv/bin/uvicorn", "operations.apps.service:create_app", "--app-dir", "/app/src", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["/app/.venv/bin/uvicorn", "operations.apps.service:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]

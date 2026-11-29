@@ -26,7 +26,9 @@ func TestLoginAndLogoutUseTheSameCookiePolicy(t *testing.T) {
 		{origin: "http://127.0.0.1:28000"},
 		{origin: "http://localhost:28000"},
 		{origin: "http://[::1]:28000"},
+		{origin: "http://host.docker.internal:28000"},
 		{origin: "http://localhost.example:28000", secure: true},
+		{origin: "http://host.docker.internal.example:28000", secure: true},
 		{origin: "https://localhost:28000", secure: true},
 	} {
 		t.Run(test.origin, func(t *testing.T) {
