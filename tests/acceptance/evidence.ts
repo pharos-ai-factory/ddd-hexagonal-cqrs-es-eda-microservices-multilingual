@@ -7,8 +7,10 @@ import amqp from 'amqplib';
 import protobuf from 'protobufjs';
 import { eventually, type Loaded, type State } from './client.js';
 
+const python = process.env.CAFE_TEST_PYTHON;
+assert.ok(python && path.isAbsolute(python), 'The acceptance runner must supply its Python executable');
 const sourceMap = JSON.parse(
-  execFileSync('python3', ['scripts/contract_sources.py'], { encoding: 'utf8' }),
+  execFileSync(python, ['scripts/contract_sources.py'], { encoding: 'utf8' }),
 ) as Record<
   string,
   {

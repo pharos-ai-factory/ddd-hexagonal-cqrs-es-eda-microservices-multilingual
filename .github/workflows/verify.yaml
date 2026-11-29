@@ -32,7 +32,7 @@ jobs:
           python-version: '3.14'
       - name: Install frozen workspace dependencies
         run: |
-          npm install --global pnpm@10.34.5
+          npm install --global --ignore-scripts pnpm@10.34.5
           pnpm install --frozen-lockfile
       - name: Verify static checks, all five applications and fast Gherkin scenarios
         run: pnpm verify
@@ -57,7 +57,7 @@ jobs:
           python-version: '3.14'
       - name: Install frozen workspace dependencies
         run: |
-          npm install --global pnpm@10.34.5
+          npm install --global --ignore-scripts pnpm@10.34.5
           pnpm install --frozen-lockfile
       - name: Real persistence, broker, Gherkin workflows, recovery and browser
         run: pnpm test:integration

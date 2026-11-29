@@ -9,7 +9,8 @@ business state, owner queries and durable realtime publication intents.
 `POST /auth/login` accepts the local operator access code only from a configured
 Origin. The API provisions a fixed operator principal, stores an opaque session
 under a hashed key in Valkey, and returns an HttpOnly, SameSite=Strict cookie.
-Sessions expire after one hour; HTTPS origins receive Secure cookies.
+Sessions expire after one hour. Login and logout set Secure cookies, with an
+exception for the allowed HTTP loopback origins used during local development.
 
 Centrifugo calls the internal `/api/realtime/connect` proxy with a dedicated
 secret and the forwarded Cookie and Origin. The API authenticates that session
