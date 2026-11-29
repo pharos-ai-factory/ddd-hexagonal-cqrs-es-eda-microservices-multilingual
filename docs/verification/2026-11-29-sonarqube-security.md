@@ -73,3 +73,10 @@ A read-only job runs the test suites and uploads four reports. The scan job
 imports Go test profiles for API and Storefront, Coverage.py XML for Operations
 and the Python tooling, and Node LCOV for Engagement and Web. Only the scan
 job can request a SonarQube token.
+
+SonarQube published the first coverage results for main commit `1897aaa`.
+Overall coverage was 38.8% and new-code coverage was 27.0%. The scanner had
+included test and fixture files in source coverage. The repository's
+SonarQube properties now classify them as tests. The coverage job installs
+Python wheels from the locked coverage group and runs Operations directly
+from the checkout.

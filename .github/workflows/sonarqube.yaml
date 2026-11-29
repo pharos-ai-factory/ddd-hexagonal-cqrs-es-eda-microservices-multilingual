@@ -50,15 +50,18 @@ jobs:
       - name: Collect Python coverage
         env:
           COVERAGE_FILE: .local/sonar/.coverage
+          PYTHONPATH: ${{ github.workspace }}/services/operations/src
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/sonar-operations-venv
         run: |
-          uv run --project services/operations --frozen --with coverage==7.13.0 coverage run \
+          uv sync --project services/operations --frozen --group coverage --no-install-project --no-build
+          python="$UV_PROJECT_ENVIRONMENT/bin/python"
+          "$python" -m coverage run \
             --branch --source=services/operations/src/operations,scripts \
             -m pytest -q services/operations/tests
-          uv run --project services/operations --frozen --with coverage==7.13.0 coverage run \
+          "$python" -m coverage run \
             --append --branch --source=services/operations/src/operations,scripts \
             -m unittest discover -s scripts -p 'test_*.py'
-          uv run --project services/operations --frozen --with coverage==7.13.0 coverage xml \
-            --omit='scripts/test_*.py' -o .local/sonar/python.xml
+          "$python" -m coverage xml --omit='scripts/test_*.py' -o .local/sonar/python.xml
 
       - name: Collect TypeScript coverage
         run: |
