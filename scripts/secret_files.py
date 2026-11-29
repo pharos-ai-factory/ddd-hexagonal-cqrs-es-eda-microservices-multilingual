@@ -6,15 +6,40 @@ import secrets
 import stat
 from urllib.parse import quote
 
+DEVELOPMENT_CONFIG_DIR = Path(__file__).resolve().parents[1] / ".local"
+
+
+def configuration_write_path(path):
+    """Keep generated development configuration in real checkout-local directories."""
+    path = Path(path)
+    target = Path(os.path.abspath(path))
+    if target == DEVELOPMENT_CONFIG_DIR or not target.is_relative_to(DEVELOPMENT_CONFIG_DIR):
+        raise ValueError("Write development configuration beneath this checkout's .local directory")
+    if path.parent.resolve() != target.parent:
+        raise ValueError("Development configuration directories must be real directories")
+    return target
+
 
 def atomic_private_write(path, text):
-    """Atomically replace a private regular file in the selected directory."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    """Atomically replace a private regular file beneath the checkout's .local directory."""
+    target = configuration_write_path(path)
+    checkout = DEVELOPMENT_CONFIG_DIR.parent
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(checkout, flags)
     try:
+        for part in target.parent.relative_to(checkout).parts:
+            try:
+                os.mkdir(part, mode=0o700, dir_fd=directory)
+            except FileExistsError:
+                pass
+            # Open each child relative to its parent so path validation cannot
+            # be undone by replacing a directory with a symlink during the write.
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+
         try:
-            existing = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+            existing = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
         except FileNotFoundError:
             pass
         else:
@@ -29,7 +54,7 @@ def atomic_private_write(path, text):
                 stream.write(text)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+            os.replace(temporary, target.name, src_dir_fd=directory, dst_dir_fd=directory)
         finally:
             try:
                 os.unlink(temporary, dir_fd=directory)

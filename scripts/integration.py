@@ -241,7 +241,12 @@ def execute(env_file, keep=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env-file", type=Path, default=ROOT / ".local/integration.env")
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=ROOT / ".local/integration.env",
+        help="write disposable configuration beneath this checkout's .local directory",
+    )
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args()
     execute(args.env_file, args.keep)

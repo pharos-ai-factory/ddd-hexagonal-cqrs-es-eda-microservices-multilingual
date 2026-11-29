@@ -5,6 +5,7 @@ from pathlib import Path
 import stat
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from query_tls import CREDENTIALS, compose_credentials, issue, openssl, provision
 from secret_files import atomic_private_write
@@ -12,8 +13,11 @@ from secret_files import atomic_private_write
 
 class QueryTLSTest(unittest.TestCase):
     def setUp(self):
-        temporary = self.enterContext(TemporaryDirectory())
-        self.env_file = Path(temporary) / "dev.env"
+        self.checkout = Path(self.enterContext(TemporaryDirectory())).resolve()
+        local = self.checkout / ".local"
+        local.mkdir()
+        self.enterContext(patch("secret_files.DEVELOPMENT_CONFIG_DIR", local))
+        self.env_file = local / "dev.env"
         self.sidecar = self.env_file.with_name("dev.env.query-tls.json")
 
     def test_reuses_complete_matching_credentials(self):
@@ -67,6 +71,24 @@ class QueryTLSTest(unittest.TestCase):
             self.sidecar, json.dumps(original | {"API_QUERY_GRPC_CERT": expiring.read_text()})
         )
         self.assertNotEqual(provision(self.env_file)["QUERY_GRPC_CA"], original["QUERY_GRPC_CA"])
+
+    def test_external_environment_reuses_existing_sidecar_without_writing(self):
+        initial = provision(self.env_file)
+        external = self.checkout / "external.env"
+        sidecar = external.with_suffix(".env.query-tls.json")
+        sidecar.write_text(json.dumps(initial))
+        sidecar.chmod(0o600)
+        self.assertEqual(provision(external), initial)
+        self.assertEqual(json.loads(sidecar.read_text()), initial)
+
+        sidecar.write_text("{}")
+        with (
+            patch("query_tls.issue") as issue,
+            self.assertRaisesRegex(ValueError, r"checkout's \.local directory"),
+        ):
+            provision(external)
+        issue.assert_not_called()
+        self.assertEqual(sidecar.read_text(), "{}")
 
     def test_does_not_replace_a_symlink(self):
         original = self.env_file.parent / "external.json"

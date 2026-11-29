@@ -8,7 +8,7 @@ import stat
 import subprocess
 from tempfile import TemporaryDirectory
 
-from secret_files import atomic_private_write
+from secret_files import atomic_private_write, configuration_write_path
 
 RENEWAL_WINDOW_SECONDS = 7 * 24 * 60 * 60
 WORKLOADS = (
@@ -154,6 +154,7 @@ def provision(env_file):
             values = reusable_credentials(target)
             if values is not None:
                 return values
+        target = configuration_write_path(target)
         with TemporaryDirectory() as directory:
             values = issue(Path(directory))
     except (OSError, subprocess.CalledProcessError):
