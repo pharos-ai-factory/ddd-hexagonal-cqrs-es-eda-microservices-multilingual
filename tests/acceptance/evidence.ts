@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
@@ -109,13 +110,19 @@ export class Evidence {
       entry.visibility === 'domain'
         ? freshIdentity(records[0]!.body, id)
         : Buffer.from(eventType.encode(eventType.fromObject(decoded)).finish());
-    const connection = await amqp.connect({
-      hostname: '127.0.0.1',
-      port: Number(this.values.AMQP_PORT),
-      vhost: 'reference',
-      username: 'cafe_' + entry.owner,
-      password: this.values[entry.owner.toUpperCase() + '_BROKER_PASSWORD']!,
-    });
+    const caFile = process.env.BROKER_TLS_CA_FILE;
+    assert.ok(caFile, 'The acceptance runner must supply its RabbitMQ CA file');
+    const connection = await amqp.connect(
+      {
+        protocol: 'amqps',
+        hostname: '127.0.0.1',
+        port: Number(this.values.AMQP_PORT),
+        vhost: 'reference',
+        username: 'cafe_' + entry.owner,
+        password: this.values[entry.owner.toUpperCase() + '_BROKER_PASSWORD']!,
+      },
+      { ca: readFileSync(caFile), rejectUnauthorized: true },
+    );
     try {
       const channel = await connection.createConfirmChannel();
       let returned = false;

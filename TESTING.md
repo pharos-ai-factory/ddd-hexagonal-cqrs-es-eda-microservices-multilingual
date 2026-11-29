@@ -109,6 +109,10 @@ project before the acceptance journey; the development dataset is preserved.
 The test project is removed at completion, including on failure. Use
 `python3 scripts/integration.py --keep` to retain it for diagnosis.
 
+The RabbitMQ transport check verifies the TLS-only listener, checks rejection
+of a wrong identity or missing trust root, and observes TLS connections from the
+live API and all six owners before stopping them for isolated delivery fixtures.
+
 Independent test lanes continue after assertion failures and the runner reports
 their combined failure at the end. Provisioning and journey prerequisites still
 stop execution if unavailable. Continuing a lane never turns a failure into a pass.

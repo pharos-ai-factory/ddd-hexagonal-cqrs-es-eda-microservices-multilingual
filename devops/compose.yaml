@@ -38,14 +38,21 @@ services:
       RABBITMQ_DEFAULT_USER: administrator
       BROKER_PASSWORD_FILE: /run/secrets/BROKER_PASSWORD
       RABBITMQ_DEFAULT_VHOST: reference
-    secrets: [BROKER_PASSWORD]
-    ports: ['127.0.0.1:${AMQP_PORT}:5672', '127.0.0.1:${BROKER_HTTP_PORT}:15672']
+      BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
+    secrets: [BROKER_PASSWORD, BROKER_TLS_CERT, BROKER_TLS_KEY]
+    ports: ['127.0.0.1:${AMQP_PORT}:5671', '127.0.0.1:${BROKER_HTTP_PORT}:15672']
+    tmpfs: ['/run/rabbitmq-tls:mode=0700']
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/start.sh:/reference/start.sh:ro
+      - ./rabbitmq/tls.conf:/etc/rabbitmq/conf.d/20-reference-tls.conf:ro
       - ./read-secret.sh:/reference/read-secret.sh:ro
     healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, check_running]
+      test:
+        [
+          CMD-SHELL,
+          'rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_protocol_listener amqp/ssl',
+        ]
       interval: 3s
       timeout: 5s
       retries: 40
@@ -135,8 +142,10 @@ services:
     build: { context: .., dockerfile: devops/Dockerfile, args: { SERVICE: topology } }
     environment:
       APP_ENV: development
+      BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
       TOPOLOGY_BROKER_URL_FILE: /run/secrets/TOPOLOGY_BROKER_URL
     secrets:
+      - { source: BROKER_TLS_CA, <<: *runtime-secret }
       - { source: TOPOLOGY_BROKER_URL, <<: *runtime-secret }
     depends_on:
       rabbitmq: { condition: service_healthy }
@@ -152,6 +161,7 @@ services:
     build: { context: .., dockerfile: devops/Dockerfile, args: { SERVICE: storefront } }
     environment:
       APP_ENV: development
+      BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
       QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
       QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
       QUERY_GRPC_CERT_FILE: /run/secrets/STOREFRONT_QUERY_GRPC_CERT
@@ -167,6 +177,7 @@ services:
       ORDERING_BROKER_URL_FILE: /run/secrets/ORDERING_BROKER_URL
       ORDERING_REALTIME_KEY_FILE: /run/secrets/ORDERING_REALTIME_KEY
     secrets:
+      - { source: BROKER_TLS_CA, <<: *runtime-secret }
       - { source: QUERY_GRPC_CA, <<: *runtime-secret }
       - { source: STOREFRONT_QUERY_GRPC_CERT, <<: *runtime-secret }
       - { source: STOREFRONT_QUERY_GRPC_KEY, <<: *runtime-secret }
@@ -187,6 +198,7 @@ services:
     build: { context: .., dockerfile: services/operations/Dockerfile }
     environment:
       APP_ENV: development
+      BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
       QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
       QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
       QUERY_GRPC_CERT_FILE: /run/secrets/OPERATIONS_QUERY_GRPC_CERT
@@ -201,6 +213,7 @@ services:
       COLLECTION_BROKER_URL_FILE: /run/secrets/COLLECTION_BROKER_URL
       COLLECTION_REALTIME_KEY_FILE: /run/secrets/COLLECTION_REALTIME_KEY
     secrets:
+      - { source: BROKER_TLS_CA, <<: *runtime-secret }
       - { source: QUERY_GRPC_CA, <<: *runtime-secret }
       - { source: OPERATIONS_QUERY_GRPC_CERT, <<: *runtime-secret }
       - { source: OPERATIONS_QUERY_GRPC_KEY, <<: *runtime-secret }
@@ -221,6 +234,7 @@ services:
     build: { context: .., dockerfile: services/engagement/Dockerfile }
     environment:
       APP_ENV: development
+      BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
       QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
       QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
       QUERY_GRPC_CERT_FILE: /run/secrets/ENGAGEMENT_QUERY_GRPC_CERT
@@ -238,6 +252,7 @@ services:
       DELIVERY_KEY_FILE: /run/secrets/DELIVERY_KEY
       PAUSED_CONSUMERS: ${PAUSED_CONSUMERS:-}
     secrets:
+      - { source: BROKER_TLS_CA, <<: *node-secret }
       - { source: QUERY_GRPC_CA, <<: *node-secret }
       - { source: ENGAGEMENT_QUERY_GRPC_CERT, <<: *node-secret }
       - { source: ENGAGEMENT_QUERY_GRPC_KEY, <<: *node-secret }
@@ -258,6 +273,7 @@ services:
     build: { context: .., dockerfile: services/api/Dockerfile }
     environment:
       APP_ENV: development
+      BROKER_TLS_REVISION: ${BROKER_TLS_REVISION}
       QUERY_GRPC_CERT_REVISION: ${QUERY_GRPC_CERT_REVISION}
       QUERY_GRPC_CA_FILE: /run/secrets/QUERY_GRPC_CA
       QUERY_GRPC_CERT_FILE: /run/secrets/API_QUERY_GRPC_CERT
@@ -275,6 +291,7 @@ services:
       SESSION_PASSWORD_FILE: /run/secrets/SESSION_PASSWORD
       SESSION_REALTIME_KEY_FILE: /run/secrets/SESSION_REALTIME_KEY
     secrets:
+      - { source: BROKER_TLS_CA, <<: *runtime-secret }
       - { source: QUERY_GRPC_CA, <<: *runtime-secret }
       - { source: API_QUERY_GRPC_CERT, <<: *runtime-secret }
       - { source: API_QUERY_GRPC_KEY, <<: *runtime-secret }
@@ -302,6 +319,9 @@ volumes:
 secrets:
   POSTGRES_PASSWORD: { environment: POSTGRES_PASSWORD }
   BROKER_PASSWORD: { environment: BROKER_PASSWORD }
+  BROKER_TLS_CA: { environment: BROKER_TLS_CA }
+  BROKER_TLS_CERT: { environment: BROKER_TLS_CERT }
+  BROKER_TLS_KEY: { environment: BROKER_TLS_KEY }
   API_KEY: { environment: API_KEY }
   DELIVERY_KEY: { environment: DELIVERY_KEY }
   OPERATOR_PASSWORD: { environment: OPERATOR_PASSWORD }

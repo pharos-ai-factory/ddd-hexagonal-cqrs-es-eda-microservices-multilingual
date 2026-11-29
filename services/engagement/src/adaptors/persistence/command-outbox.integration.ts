@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { Pool } from 'pg';
-import amqp from 'amqplib';
+import type { GetMessage } from 'amqplib';
+import { brokerConnection } from '../messaging/rabbitmq-connection.js';
 import { createLoyaltyContainer, loyaltySubscriptions } from '../../apps/composition/loyalty.js';
 import { PostgresDurableCommandOutbox } from './command-outbox.js';
 import { commandPublication } from '../messaging/internal-command-codec.js';
@@ -53,7 +54,7 @@ void test('durable hand-off, rollback, lease recovery, bounded command retry and
   const outbox = new PostgresDurableCommandOutbox(db, codec);
   const controller = new AbortController(),
     workers: Promise<void>[] = [];
-  const connection = await amqp.connect(process.env.BROKER_ADMIN_URL!);
+  const connection = await brokerConnection(process.env.BROKER_ADMIN_URL!);
   const channel = await connection.createConfirmChannel();
   const queue = 'ref.' + codec.consumer + '.command';
   let attempts = 0,
@@ -135,7 +136,7 @@ void test('durable hand-off, rollback, lease recovery, bounded command retry and
     workers.push(
       relay(db, process.env.LOYALTY_BROKER_URL!, controller.signal, commandPublication(schema, 'loyalty')),
     );
-    let quarantined: amqp.GetMessage | false = false;
+    let quarantined: GetMessage | false = false;
     await until(async () => {
       quarantined = await channel.get(queue + '.dead', { noAck: false });
       return Boolean(quarantined);
@@ -144,7 +145,7 @@ void test('durable hand-off, rollback, lease recovery, bounded command retry and
     const failure = processWorkers()['loyalty/' + codec.consumer]?.lastFailure;
     assert.equal(failure?.event, m.id);
     assert.equal(failure?.correlation, m.correlation);
-    const dead = quarantined as unknown as amqp.GetMessage;
+    const dead = quarantined as unknown as GetMessage;
     assert.deepEqual(dead.content, saved);
     assert.equal((await c.getAccount.execute({ id: target })).account, undefined);
     unavailable = false;

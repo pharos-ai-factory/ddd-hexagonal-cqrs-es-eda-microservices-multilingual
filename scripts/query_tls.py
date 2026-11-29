@@ -25,7 +25,7 @@ def openssl(*arguments, **kwargs):
     return subprocess.run(["openssl", *arguments], check=True, capture_output=True, **kwargs)
 
 
-def issue(directory):
+def issue_ca(directory, name):
     ca_key, ca_cert = directory / "ca.key", directory / "ca.pem"
     openssl(
         "req",
@@ -37,7 +37,7 @@ def issue(directory):
         "ec_paramgen_curve:P-256",
         "-nodes",
         "-subj",
-        "/CN=Café Development Queries",
+        f"/CN={name}",
         "-days",
         "90",
         "-keyout",
@@ -48,50 +48,64 @@ def issue(directory):
         "basicConstraints=critical,CA:TRUE,pathlen:0",
         "-addext",
         "keyUsage=critical,keyCertSign",
+        "-addext",
+        "subjectKeyIdentifier=hash",
     )
+    return ca_key, ca_cert
+
+
+def issue_leaf(directory, ca_key, ca_cert, name, role, identities):
+    key, cert, request, extensions = (
+        directory / f"{name}.{suffix}" for suffix in ("key", "pem", "csr", "ext")
+    )
+    openssl(
+        "req",
+        "-new",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+        "-subj",
+        f"/CN={name}",
+        "-keyout",
+        key,
+        "-out",
+        request,
+    )
+    extensions.write_text(
+        f"subjectAltName={identities}\nextendedKeyUsage={role}Auth\n"
+        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+        "authorityKeyIdentifier=keyid,issuer\nsubjectKeyIdentifier=hash\n"
+    )
+    openssl(
+        "x509",
+        "-req",
+        "-in",
+        request,
+        "-CA",
+        ca_cert,
+        "-CAkey",
+        ca_key,
+        "-CAcreateserial",
+        "-days",
+        "90",
+        "-extfile",
+        extensions,
+        "-out",
+        cert,
+    )
+    return cert.read_text(), key.read_text()
+
+
+def issue(directory):
+    ca_key, ca_cert = issue_ca(directory, "Café Development Queries")
     values = {"QUERY_GRPC_CA": ca_cert.read_text()}
     for workload, name, role in WORKLOADS:
-        key, cert, request, extensions = (
-            directory / f"{name}.{suffix}" for suffix in ("key", "pem", "csr", "ext")
-        )
-        openssl(
-            "req",
-            "-new",
-            "-newkey",
-            "ec",
-            "-pkeyopt",
-            "ec_paramgen_curve:P-256",
-            "-nodes",
-            "-subj",
-            f"/CN={name}",
-            "-keyout",
-            key,
-            "-out",
-            request,
-        )
-        extensions.write_text(
-            f"subjectAltName=DNS:{name}\nextendedKeyUsage={role}Auth\n"
-            "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
-        )
-        openssl(
-            "x509",
-            "-req",
-            "-in",
-            request,
-            "-CA",
-            ca_cert,
-            "-CAkey",
-            ca_key,
-            "-CAcreateserial",
-            "-days",
-            "90",
-            "-extfile",
-            extensions,
-            "-out",
-            cert,
-        )
         prefix = f"{workload}_QUERY_GRPC"
-        values[prefix + "_CERT"], values[prefix + "_KEY"] = cert.read_text(), key.read_text()
+        values[prefix + "_CERT"], values[prefix + "_KEY"] = issue_leaf(
+            directory, ca_key, ca_cert, name, role, f"DNS:{name}"
+        )
     return values
 
 

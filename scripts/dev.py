@@ -14,9 +14,11 @@ import time
 import urllib.error
 import urllib.request
 from broker_permissions import GENERATED
+from broker_tls import broker_ca_file, broker_credentials
 from contract_sources import OWNERS
 from secret_files import (
     atomic_private_write,
+    broker_url,
     compose_environment,
     configuration_write_path,
     read_configuration,
@@ -90,8 +92,12 @@ def load(path):
     return resolve_files(read_configuration(path), path.parent)
 
 
-def compose_env(path):
-    return compose_environment(load(path), OWNERS) | compose_credentials(path)
+def compose_env(path, *, renew_broker=False):
+    return (
+        compose_environment(load(path), OWNERS)
+        | compose_credentials(path)
+        | broker_credentials(path, renew=renew_broker)
+    )
 
 
 def compose(path, action, *args, **kwargs):
@@ -99,7 +105,12 @@ def compose(path, action, *args, **kwargs):
         raise ValueError("Unknown development Compose action")
     path = Path(path).absolute()
     if "env" not in kwargs:
-        kwargs["env"] = compose_env(path)
+        if action in ("down", "stop", "logs"):
+            kwargs["env"] = dict(
+                compose_environment(load(path), OWNERS), BROKER_TLS_REVISION="", QUERY_GRPC_CERT_REVISION=""
+            )
+        else:
+            kwargs["env"] = compose_env(path)
     return subprocess.run(
         [
             "docker",
@@ -153,7 +164,17 @@ def broker_users(values):
 
 def up(path):
     values = configure(path)
-    compose(path, "up", "-d", "--wait", "postgres", "rabbitmq", "valkey", "realtime-history")
+    compose(
+        path,
+        "up",
+        "-d",
+        "--wait",
+        "postgres",
+        "rabbitmq",
+        "valkey",
+        "realtime-history",
+        env=compose_env(path, renew_broker=True),
+    )
     # Upgrade existing demonstration databases using the administrator, before runtime startup.
     from migrate import migrate
 
@@ -204,24 +225,26 @@ def wait_ready(values, services=("STOREFRONT", "OPERATIONS", "ENGAGEMENT", "API"
         time.sleep(0.25)
 
 
-def test_environment(values):
-    result = dict(os.environ, APP_ENV="development", CAFE_DISPOSABLE_PROJECT=values["COMPOSE_PROJECT_NAME"])
+def test_environment(values, env_file):
+    ca_file = broker_ca_file(env_file)
+    result = dict(
+        os.environ,
+        APP_ENV="development",
+        CAFE_DISPOSABLE_PROJECT=values["COMPOSE_PROJECT_NAME"],
+        BROKER_TLS_CA_FILE=str(ca_file),
+    )
     for owner in OWNERS:
         prefix = owner.upper()
         result[prefix + "_DATABASE_URL"] = (
             f"postgres://cafe_{owner}:{values[prefix + '_DB_PASSWORD']}@127.0.0.1:{values['PG_PORT']}/cafe_{owner}?sslmode=disable"
         )
-        result[prefix + "_BROKER_URL"] = (
-            f"amqp://cafe_{owner}:{values[prefix + '_BROKER_PASSWORD']}@127.0.0.1:{values['AMQP_PORT']}/reference"
+    for client in (*OWNERS, "api", "topology"):
+        prefix = client.upper()
+        result[prefix + "_BROKER_URL"] = broker_url(
+            f"cafe_{client}", values[prefix + "_BROKER_PASSWORD"], "127.0.0.1", values["AMQP_PORT"], ca_file
         )
-    result["API_BROKER_URL"] = (
-        f"amqp://cafe_api:{values['API_BROKER_PASSWORD']}@127.0.0.1:{values['AMQP_PORT']}/reference"
-    )
-    result["TOPOLOGY_BROKER_URL"] = (
-        f"amqp://cafe_topology:{values['TOPOLOGY_BROKER_PASSWORD']}@127.0.0.1:{values['AMQP_PORT']}/reference"
-    )
-    result["BROKER_ADMIN_URL"] = (
-        f"amqp://administrator:{values['BROKER_PASSWORD']}@127.0.0.1:{values['AMQP_PORT']}/reference"
+    result["BROKER_ADMIN_URL"] = broker_url(
+        "administrator", values["BROKER_PASSWORD"], "127.0.0.1", values["AMQP_PORT"], ca_file
     )
     result["DATABASE_ADMIN_URL"] = (
         f"postgres://postgres:{values['POSTGRES_PASSWORD']}@127.0.0.1:{values['PG_PORT']}/cafe_ordering?sslmode=disable"

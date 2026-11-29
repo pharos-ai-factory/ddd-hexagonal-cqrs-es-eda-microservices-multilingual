@@ -88,10 +88,11 @@ boundary.
 
 ## Development workflow and evidence
 
-The development broker uses plaintext AMQP. Compose publishes its listener on
-host loopback, and containers connect over the project's Docker network. Treat
-both as trusted development networks. The catalogue permissions limit what
-each credential can do. They provide no transport encryption.
+The development broker accepts AMQP over TLS. Compose publishes the TLS
+listener on host loopback, and containers connect over the project's Docker
+network. Clients verify the broker certificate using the
+[project CA](development-secrets.md#rabbitmq-server-certificates). The catalogue
+permissions govern access after the TLS handshake and password authentication.
 
 After changing a subscription or request contract selection, regenerate, review
 both generated topology and permission files, then run `pnpm dev:up`. The launcher

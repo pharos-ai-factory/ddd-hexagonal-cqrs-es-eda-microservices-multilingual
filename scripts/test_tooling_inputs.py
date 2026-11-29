@@ -44,7 +44,7 @@ class ToolingInputsTest(unittest.TestCase):
             patch("dev.compose_env", return_value=environment) as read,
             patch("dev.subprocess.run") as execute,
         ):
-            compose(Path(selected.name), "logs")
+            compose(Path(selected.name), "config")
         read.assert_called_once_with(selected)
         args, kwargs = execute.call_args
         self.assertIn(f"--env-file={selected}", args[0])

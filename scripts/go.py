@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Use the local Go toolchain or the pinned development container."""
 
+import csv
+import io
 import os
 import json
 from pathlib import Path
@@ -58,6 +60,10 @@ else:
     ):
         # Integration services publish random loopback ports on the host.
         args += ["--network", "host"]
+    if ca_file := os.environ.get("BROKER_TLS_CA_FILE"):
+        mount = io.StringIO()
+        csv.writer(mount).writerow(("type=bind", f"source={ca_file}", f"target={ca_file}", "readonly"))
+        args += ["--mount", mount.getvalue().removesuffix("\r\n")]
     for name in os.environ:
         if name.endswith(("_DATABASE_URL", "_BROKER_URL")) or name in {
             "DATABASE_ADMIN_URL",

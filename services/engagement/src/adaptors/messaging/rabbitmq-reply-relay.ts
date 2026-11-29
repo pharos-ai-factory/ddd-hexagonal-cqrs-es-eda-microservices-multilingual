@@ -1,6 +1,6 @@
 import { claimReply, finishReply } from '../persistence/command-reply-outbox.js';
 
-import amqp from 'amqplib';
+import { brokerConnection } from './rabbitmq-connection.js';
 
 import type { PostgresContextDatabase } from '../persistence/postgres-database.js';
 
@@ -14,9 +14,9 @@ import { pause } from '../../foundation/abortable-delay.js';
 
 export async function replyRelay(db: PostgresContextDatabase, url: string, signal: AbortSignal) {
   while (!signal.aborted) {
-    let connection: Awaited<ReturnType<typeof amqp.connect>> | undefined;
+    let connection: Awaited<ReturnType<typeof brokerConnection>> | undefined;
     try {
-      connection = await amqp.connect(url);
+      connection = await brokerConnection(url);
       connection.on('error', (error) => failure(db.owner, 'replies.connection', error));
       const channel = await connection.createConfirmChannel();
       channel.on('error', (error) => failure(db.owner, 'replies.channel', error));

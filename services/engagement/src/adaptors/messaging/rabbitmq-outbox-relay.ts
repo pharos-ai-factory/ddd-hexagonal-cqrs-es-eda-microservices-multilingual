@@ -1,7 +1,7 @@
 import { confirmed } from './rabbitmq-publisher.js';
 import { failure, errorClass } from '../diagnostics.js';
 
-import amqp from 'amqplib';
+import { brokerConnection } from './rabbitmq-connection.js';
 
 import type { PostgresContextDatabase } from '../persistence/postgres-database.js';
 
@@ -17,9 +17,9 @@ export async function relay(
   commandHeader?: (body: Buffer) => { id: string; name: string; context: string; correlationId: string },
 ) {
   while (!signal.aborted) {
-    let connection: Awaited<ReturnType<typeof amqp.connect>> | undefined;
+    let connection: Awaited<ReturnType<typeof brokerConnection>> | undefined;
     try {
-      connection = await amqp.connect(url);
+      connection = await brokerConnection(url);
       connection.on('error', (error) => failure(db.owner, 'outbox.connection', error));
       const channel = await connection.createConfirmChannel();
       channel.on('error', (error) => failure(db.owner, 'outbox.channel', error));
