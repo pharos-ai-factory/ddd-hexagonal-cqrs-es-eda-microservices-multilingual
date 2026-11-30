@@ -12,7 +12,14 @@ from secret_files import configuration_path
 
 REPORTS = ROOT / ".local/sonar"
 COVERAGE_DIRECTORY = "CAFE_COVERAGE_DIR"
-RUNTIME_DATA = ("api-live", "storefront-live", "operations-live", "engagement-live")
+RUNTIME_DATA = (
+    "api-live",
+    "realtime-gateway-live",
+    "storefront-live",
+    "topology-live",
+    "operations-live",
+    "engagement-live",
+)
 INTEGRATION_REPORTS = (
     "merged-go/api.out",
     "merged-go/storefront.out",
@@ -152,6 +159,10 @@ def collect_reports(directory):
 def run():
     configuration_path(REPORTS / ".coverage")
     REPORTS.mkdir(parents=True, exist_ok=True)
+    for name in (".coverage", "typescript.lcov"):
+        path = REPORTS / name
+        if not path.is_file() or path.stat().st_size == 0:
+            raise RuntimeError(f"Generate the unit coverage input before integration collection: {path}")
     with TemporaryDirectory(prefix="integration-", dir=REPORTS) as workspace:
         directory = Path(workspace)
         environment = dict(os.environ, GOTOOLCHAIN=GO_TOOLCHAIN)

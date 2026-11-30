@@ -279,7 +279,16 @@ def execute(env_file, keep=False):
             if not passed:
                 compose(env_file, "logs", "--tail", "30", "storefront", "operations", "engagement")
             elif coverage is not None:
-                compose(env_file, "stop", "api", "realtime-gateway", "storefront", "operations", "engagement")
+                compose(
+                    env_file,
+                    "stop",
+                    "api",
+                    "realtime-gateway",
+                    "storefront",
+                    "operations",
+                    "engagement",
+                    "topology",
+                )
                 compose(
                     env_file,
                     "cp",

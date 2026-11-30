@@ -9,7 +9,7 @@ services:
     build:
       args: { CAFE_GO_COVERAGE: '1' }
     environment: { GOCOVERDIR: /coverage }
-    volumes: ['${CAFE_COVERAGE_DIR:?}/api-live:/coverage']
+    volumes: ['${CAFE_COVERAGE_DIR:?}/realtime-gateway-live:/coverage']
   storefront:
     build:
       args: { CAFE_GO_COVERAGE: '1' }
@@ -19,7 +19,7 @@ services:
     build:
       args: { CAFE_GO_COVERAGE: '1' }
     environment: { GOCOVERDIR: /coverage }
-    volumes: ['${CAFE_COVERAGE_DIR:?}/storefront-live:/coverage']
+    volumes: ['${CAFE_COVERAGE_DIR:?}/topology-live:/coverage']
   operations:
     build:
       args: { CAFE_PYTHON_COVERAGE: '1' }

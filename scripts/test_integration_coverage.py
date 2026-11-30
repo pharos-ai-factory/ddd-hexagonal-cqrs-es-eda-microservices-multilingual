@@ -10,6 +10,13 @@ import integration_coverage as coverage
 import secret_files
 
 
+class GoToolchainTests(unittest.TestCase):
+    def test_coverage_uses_the_same_go_version_as_both_runtime_builds(self):
+        version = coverage.GO_TOOLCHAIN.removeprefix("go")
+        for image in ("services/api/Dockerfile", "devops/Dockerfile"):
+            self.assertIn(f"FROM golang:{version}-alpine AS build", (coverage.ROOT / image).read_text())
+
+
 class IntegrationCoverageTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
@@ -50,6 +57,8 @@ class IntegrationCoverageTests(unittest.TestCase):
         )
 
     def test_launcher_uses_a_private_disposable_workspace_and_cleans_it_after_collection(self):
+        (self.reports / ".coverage").write_text("Python data")
+        (self.reports / "typescript.lcov").write_text("TypeScript data")
         with (
             patch.object(coverage.subprocess, "run") as run,
             patch.object(coverage, "collect_reports") as collect,
@@ -73,6 +82,15 @@ class IntegrationCoverageTests(unittest.TestCase):
         )
         collect.assert_called_once_with(workspace)
         self.assertFalse(workspace.exists())
+
+    def test_launcher_requires_both_unit_inputs_before_starting_services(self):
+        with patch.object(coverage.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, r"sonar/\.coverage"):
+                coverage.run()
+            (self.reports / ".coverage").write_text("Python data")
+            with self.assertRaisesRegex(RuntimeError, r"sonar/typescript\.lcov"):
+                coverage.run()
+        run.assert_not_called()
 
     def test_report_collection_separates_sources_and_keeps_the_native_lcov(self):
         with patch.object(coverage.subprocess, "run") as run:
