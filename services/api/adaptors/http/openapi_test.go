@@ -51,17 +51,13 @@ func TestEveryPublishedOperationTranslatesItsDeclaredShape(t *testing.T) {
 							t.Fatal(err)
 						}
 					} else {
-						prefix := 3
-						if strings.HasPrefix(name, "list") {
-							prefix = 4
-						}
-						payloadName := strings.ToLower(name[prefix:prefix+1]) + name[prefix+1:]
+						payloadName, list := queryPayloadName(name)
 						payload, err := rpc.NewPayload(reply, payloadName)
 						if err != nil {
 							t.Fatal(err)
 						}
 						value := example
-						if prefix == 4 {
+						if list {
 							value = map[string]any{"items": example, "paged": false}
 						}
 						if err := rpc.FromObject(value, payload); err != nil {
