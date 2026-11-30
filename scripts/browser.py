@@ -37,6 +37,9 @@ def main():
     command = ["docker", "run", "--rm", "--network", "host", "--ipc", "host"]
     if "name=rootless" not in security:
         command += ["--user", f"{os.getuid()}:{os.getgid()}"]
+    if directory := os.environ.get("CAFE_BROWSER_COVERAGE_DIR"):
+        coverage_path = configuration_path(Path(directory) / "browser.lcov").parent.relative_to(ROOT)
+        command += ["-e", "CAFE_BROWSER_COVERAGE_DIR=" + coverage_path.as_posix()]
     command += [
         "-e",
         "CAFE_ENV_FILE=" + str(env_path),
