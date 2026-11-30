@@ -18,8 +18,9 @@ export function rewriteRepositoryLinks(source: string, filename: string, root: s
   visit(tree, (node) => {
     if (node.type !== 'link' && node.type !== 'definition') return;
     if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(node.url)) return;
-    const match = /^([^?#]*)(.*)$/.exec(node.url);
-    const target = match?.[1];
+    const suffixIndex = node.url.search(/[?#]/);
+    const target = suffixIndex === -1 ? node.url : node.url.slice(0, suffixIndex);
+    const suffix = suffixIndex === -1 ? '' : node.url.slice(suffixIndex);
     if (!target) return;
     const absolute = target.startsWith('/')
       ? path.resolve(root, `.${decodeURIComponent(target)}`)
@@ -32,11 +33,11 @@ export function rewriteRepositoryLinks(source: string, filename: string, root: s
     const directory = statSync(absolute).isDirectory();
     const index = path.join(absolute, 'README.md');
     if (directory && existsSync(index)) {
-      node.url = `/${relative ? `${relative}/` : ''}README.md${match?.[2] ?? ''}`;
+      node.url = `/${relative ? `${relative}/` : ''}README.md${suffix}`;
       return;
     }
     const encoded = relative.split(path.sep).map(encodeURIComponent).join('/');
-    node.url = `${repositoryUrl}/${directory ? 'tree' : 'blob'}/main/${encoded}${match?.[2] ?? ''}`;
+    node.url = `${repositoryUrl}/${directory ? 'tree' : 'blob'}/main/${encoded}${suffix}`;
   });
   return markdown.stringify(tree);
 }

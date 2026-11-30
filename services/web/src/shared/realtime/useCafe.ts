@@ -59,7 +59,9 @@ export function useCafe(principalId: string) {
   );
   useRealtimeReconciliation(async (signal) => {
     const updates = await loadCafeState(queryClient, signal);
-    queryClient.setQueryData<Snapshot>(queryKey, (current) => updates.reduce(mergeState, current ?? {}));
+    queryClient.setQueryData<Snapshot>(queryKey, (current) =>
+      updates.reduce((state, update) => mergeState(state, update), current ?? {}),
+    );
     setMessageProblem('');
   });
 

@@ -75,7 +75,6 @@ export default function Cafe() {
           <label>
             Local operator access code
             <input
-              autoFocus
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
