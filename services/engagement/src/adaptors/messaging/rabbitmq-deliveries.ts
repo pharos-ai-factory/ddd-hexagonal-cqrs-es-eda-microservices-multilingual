@@ -34,6 +34,7 @@ export async function consumeQueue(
 
       const channel = await current.createConfirmChannel();
       channel.on('error', (error) => report('channel', error));
+      const channelClosed = new Promise<void>((resolve) => channel.once('close', resolve));
       await channel.prefetch(1);
       await channel.consume(
         queue,
@@ -53,10 +54,12 @@ export async function consumeQueue(
         },
         { noAck: false },
       );
-      await closed;
+      await Promise.race([closed, channelClosed]);
     } catch (error) {
-      report('reconnect', error);
-      await pause(signal, 1000);
+      if (!signal.aborted) {
+        report('reconnect', error);
+        await pause(signal, 1000);
+      }
     } finally {
       if (closeOnAbort) signal.removeEventListener('abort', closeOnAbort);
       await Promise.allSettled(inFlight);

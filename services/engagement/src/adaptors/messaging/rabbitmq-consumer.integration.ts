@@ -36,6 +36,50 @@ void test(
   },
 );
 
+void test('RabbitMQ deliveries recover from a channel-only close', { timeout: 10000 }, async (t) => {
+  const url = process.env.BROKER_ADMIN_URL!;
+  const publisher = await brokerConnection(url);
+  const controller = new AbortController();
+  let worker: Promise<void> | undefined;
+  let deleteQueue: (() => Promise<unknown>) | undefined;
+  t.after(async () => {
+    controller.abort();
+    try {
+      await worker;
+      await deleteQueue?.();
+    } finally {
+      await publisher.close();
+    }
+  });
+
+  const sender = await publisher.createConfirmChannel();
+  const queue = 'ref.channel-recovery-fixture.' + randomUUID();
+  await sender.assertQueue(queue, { durable: false });
+  deleteQueue = () => sender.deleteQueue(queue);
+  await confirmed(sender, '', queue, Buffer.from('first'), {});
+
+  const received: string[] = [];
+  await new Promise<void>((resolve, reject) => {
+    worker = consumeQueue(
+      url,
+      queue,
+      controller.signal,
+      (_stage, error) => reject(error),
+      async (message, channel) => {
+        received.push(message.content.toString());
+        channel.ack(message);
+        if (received.length === 1) {
+          await channel.close();
+          await confirmed(sender, '', queue, Buffer.from('second'), {});
+        } else {
+          resolve();
+        }
+      },
+    );
+  });
+  assert.deepEqual(received, ['first', 'second']);
+});
+
 for (const { counter, malformed } of [
   { counter: 2147483647, malformed: true },
   ...[2147483647, -2147483648, 'invalid', 1.5, true, null].map((counter) => ({ counter, malformed: false })),
