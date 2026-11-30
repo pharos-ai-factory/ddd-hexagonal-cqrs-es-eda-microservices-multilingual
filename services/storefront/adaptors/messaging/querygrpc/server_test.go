@@ -7,11 +7,13 @@ import (
 	"net"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/storefront/adaptors/messaging/querygrpc/generated"
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/storefront/adaptors/messaging/requests"
 	pb "github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/storefront/contracts/requests/generated/cafe/requests/v1"
 	menu "github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/storefront/contracts/requests/generated/cafe/requests/v1/contexts/menu"
+	testsupport "github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/storefront/tests/support"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -97,29 +99,43 @@ func TestDispatchRejectsInvalidRequestAndBinding(t *testing.T) {
 	method := generated.Method{Query: "getDrink", Response: "drink"}
 	decode := func(any) error { return errors.New("cannot decode") }
 	registry := requests.New("menu")
+
 	for _, test := range []struct {
 		name     string
 		ctx      context.Context
 		registry *requests.RabbitMQRequestRegistry
 		method   generated.Method
 		decode   func(any) error
+		decoded  bool
 		code     codes.Code
+		message  string
 	}{
-		{"missing identity", t.Context(), registry, method, decode, codes.InvalidArgument},
-		{"duplicate identity", metadata.NewIncomingContext(t.Context(), metadata.Pairs(correlation, requestID, correlation, requestID)), registry, method, decode, codes.InvalidArgument},
-		{"invalid identity", metadata.NewIncomingContext(t.Context(), metadata.Pairs(correlation, "invalid")), registry, method, decode, codes.InvalidArgument},
-		{"invalid owner configuration", valid, &requests.RabbitMQRequestRegistry{Owner: "unknown"}, method, decode, codes.Internal},
-		{"invalid method configuration", valid, registry, generated.Method{Query: "unknown"}, decode, codes.Internal},
-		{"invalid encoding", valid, registry, method, decode, codes.InvalidArgument},
+		{"missing identity", t.Context(), registry, method, nil, false, codes.InvalidArgument, "invalid_request"},
+		{"duplicate identity", metadata.NewIncomingContext(t.Context(), metadata.Pairs(correlation, requestID, correlation, requestID)), registry, method, nil, false, codes.InvalidArgument, "invalid_request"},
+		{"invalid identity", metadata.NewIncomingContext(t.Context(), metadata.Pairs(correlation, "invalid")), registry, method, nil, false, codes.InvalidArgument, "invalid_request"},
+		{"invalid owner configuration", valid, &requests.RabbitMQRequestRegistry{Owner: "unknown"}, method, nil, false, codes.Internal, "invalid owner binding"},
+		{"invalid method configuration", valid, registry, generated.Method{Query: "unknown"}, nil, false, codes.Internal, "invalid query input binding"},
+		{"invalid encoding", valid, registry, method, decode, true, codes.InvalidArgument, "invalid_request"},
 		{"unregistered query", valid, registry, method, func(message any) error {
 			message.(*menu.GetDrink).Id = requestID
 			return nil
-		}, codes.InvalidArgument},
+		}, true, codes.InvalidArgument, "invalid_request"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			result, err := dispatch(test.ctx, test.registry, test.method, test.decode)
-			if result != nil || status.Code(err) != test.code {
-				t.Fatalf("dispatch returned %v, %v, want %v", result, err, test.code)
+			calls := 0
+			result, err := dispatch(test.ctx, test.registry, test.method, func(message any) error {
+				calls++
+				if test.decode == nil {
+					t.Error("decoded before validating the request identity and binding")
+					return nil
+				}
+				return test.decode(message)
+			})
+			if result != nil || status.Code(err) != test.code || status.Convert(err).Message() != test.message {
+				t.Fatalf("dispatch returned %v, %v, want %v (%s)", result, err, test.code, test.message)
+			}
+			if (test.decoded && calls != 1) || (!test.decoded && calls != 0) {
+				t.Fatalf("unexpected decoder calls: %d", calls)
 			}
 		})
 	}
@@ -136,9 +152,19 @@ func TestListenAcquiresAndDrainsAQueryListener(t *testing.T) {
 	if stop, err := Listen(server, reserved.Addr().String()); err == nil || stop != nil {
 		t.Fatalf("expected an error for the reserved address, got %v", err)
 	}
-	stop, err := Listen(server, "127.0.0.1:0")
+	address, stop := testsupport.ListenOnLoopback(t, func(address string) (func(), error) { return Listen(server, address) })
+	connection, err := net.DialTimeout("tcp", address, time.Second)
 	if err != nil {
+		t.Fatalf("query listener did not accept a connection: %v", err)
+	}
+	if err := connection.Close(); err != nil {
 		t.Fatal(err)
 	}
+
 	stop()
+	rebound, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatalf("query listener did not release its address on drain: %v", err)
+	}
+	t.Cleanup(func() { _ = rebound.Close() })
 }
