@@ -137,7 +137,7 @@ def collect_reports(directory):
             "--import",
             "tsx",
             "scripts/browser/engagement-coverage.ts",
-            str(directory / "engagement-live"),
+            str(directory / "engagement-data"),
             str(directory / "engagement-build"),
             str(engagement_output),
         ],
@@ -178,7 +178,7 @@ def run():
             # Containers retain their workload UIDs. Only these leaf mounts
             # are writable by those UIDs; the workspace parent is mode 0700.
             leaf.chmod(0o777)
-        for name in ("operations-native", "tooling", "browser", "engagement-build"):
+        for name in ("operations-native", "tooling", "browser", "engagement-build", "engagement-data"):
             (directory / name).mkdir()
         environment["COVERAGE_FILE"] = str(directory / "tooling/.coverage")
         environment[COVERAGE_DIRECTORY] = str(directory)

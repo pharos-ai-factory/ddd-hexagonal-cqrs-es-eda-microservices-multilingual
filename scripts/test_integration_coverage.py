@@ -129,6 +129,7 @@ class IntegrationCoverageTests(unittest.TestCase):
         self.assertIn("--append", combine)
         self.assertIn(str(stage / "python.xml"), xml)
         self.assertIn(str(self.workspace / "engagement-build"), node)
+        self.assertIn(str(self.workspace / "engagement-data"), node)
         self.assertEqual(node[-1], str(engagement_output))
         self.assertEqual((self.reports / ".coverage").read_text(), "Python unit data")
         self.assertFalse((self.reports / "browser.lcov").exists())

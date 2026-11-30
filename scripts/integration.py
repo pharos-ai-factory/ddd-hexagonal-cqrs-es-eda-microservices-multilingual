@@ -295,6 +295,9 @@ def execute(env_file, keep=False):
                     "engagement:/repo/services/engagement/dist/.",
                     str(coverage / "engagement-build"),
                 )
+                # V8 writes its counters as mode 0600 under the service UID.
+                # Copy them as the invoking user before removing the container.
+                compose(env_file, "cp", "engagement:/coverage/.", str(coverage / "engagement-data"))
         finally:
             if not keep:
                 compose(env_file, "down", "--volumes", "--remove-orphans")
