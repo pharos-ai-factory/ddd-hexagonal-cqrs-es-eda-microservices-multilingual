@@ -108,6 +108,7 @@ class IntegrationCoverageTests(unittest.TestCase):
             (self.reports / ".coverage").write_text("Python unit data")
             (self.reports / "typescript.lcov").write_text("TypeScript unit report")
             stage = self.workspace / "reports"
+            engagement_output = self.workspace / "engagement-report"
 
             def report(arguments, **options):
                 if "scripts/go_coverage.py" in arguments:
@@ -128,19 +129,20 @@ class IntegrationCoverageTests(unittest.TestCase):
         self.assertIn("--append", combine)
         self.assertIn(str(stage / "python.xml"), xml)
         self.assertIn(str(self.workspace / "engagement-build"), node)
+        self.assertEqual(node[-1], str(engagement_output))
         self.assertEqual((self.reports / ".coverage").read_text(), "Python unit data")
         self.assertFalse((self.reports / "browser.lcov").exists())
 
         (self.workspace / "engagement-native.lcov").write_text(native)
-        (stage / "browser.lcov").replace(self.workspace / "browser/browser.lcov")
         # The second collector uses a fresh staging directory.
         stage.rename(self.workspace / "failed-reports")
+        engagement_output.rmdir()
         with patch.object(coverage.subprocess, "run") as run:
 
             def complete_report(arguments, **options):
                 report(arguments, **options)
                 if "scripts/browser/engagement-coverage.ts" in arguments:
-                    (stage / "engagement-live.lcov").write_text("Engagement report")
+                    (engagement_output / "engagement-live.lcov").write_text("Engagement report")
 
             run.side_effect = complete_report
             coverage.collect_reports(self.workspace)

@@ -128,6 +128,9 @@ def collect_reports(directory):
         env=environment,
         check=True,
     )
+    # Monocart removes prior files in its output directory during generation.
+    engagement_output = directory / "engagement-report"
+    engagement_output.mkdir()
     subprocess.run(
         [
             "node",
@@ -136,7 +139,7 @@ def collect_reports(directory):
             "scripts/browser/engagement-coverage.ts",
             str(directory / "engagement-live"),
             str(directory / "engagement-build"),
-            str(stage),
+            str(engagement_output),
         ],
         cwd=ROOT,
         check=True,
@@ -147,13 +150,15 @@ def collect_reports(directory):
     (stage / "engagement-native.lcov").write_text(
         native.replace("\nSF:src/", "\nSF:services/engagement/src/"), encoding="utf-8"
     )
-    (directory / "browser/browser.lcov").replace(stage / "browser.lcov")
-    for report in (*(stage / name for name in INTEGRATION_REPORTS), REPORTS / "typescript.lcov"):
+    reports = {name: stage / name for name in INTEGRATION_REPORTS}
+    reports["engagement-live.lcov"] = engagement_output / "engagement-live.lcov"
+    reports["browser.lcov"] = directory / "browser/browser.lcov"
+    for report in (*reports.values(), REPORTS / "typescript.lcov"):
         if not report.is_file() or report.stat().st_size == 0:
             raise RuntimeError(f"Missing or empty SonarQube coverage report: {report.name}")
     (REPORTS / "merged-go").mkdir(exist_ok=True)
-    for name in INTEGRATION_REPORTS:
-        (stage / name).replace(REPORTS / name)
+    for name, report in reports.items():
+        report.replace(REPORTS / name)
 
 
 def run():
