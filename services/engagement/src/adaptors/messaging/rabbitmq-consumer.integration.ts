@@ -2,11 +2,39 @@ import { LoyaltyDomainEvent, LoyaltySubscription } from '../generated/message-na
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { getEventListeners } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 import { brokerConnection } from './rabbitmq-connection.js';
 import { consume } from './rabbitmq-consumer.js';
+import { consumeQueue } from './rabbitmq-deliveries.js';
 import { confirmed } from './rabbitmq-publisher.js';
 import { encode } from './event-codec.js';
+
+void test(
+  'failed RabbitMQ queue setup releases the previous abort listener',
+  { timeout: 5000 },
+  async (t) => {
+    const controller = new AbortController();
+    await new Promise<void>((resolve) => {
+      let failures = 0;
+      const worker = consumeQueue(
+        process.env.BROKER_ADMIN_URL!,
+        'ref.unregistered-fixture.' + randomUUID(),
+        controller.signal,
+        (stage) => {
+          if (stage === 'reconnect' && ++failures === 2) resolve();
+        },
+        async () => assert.fail('The unregistered queue should have no deliveries'),
+      );
+      t.after(async () => {
+        controller.abort();
+        await worker;
+      });
+    });
+    // The active connection and retry delay each listen for shutdown.
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 2);
+  },
+);
 
 for (const { counter, malformed } of [
   { counter: 2147483647, malformed: true },
