@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from query_tls import check_lifetime, issue_ca, issue_leaf, openssl
-from secret_files import atomic_private_write, configuration_write_path, read_regular_file
+from secret_files import atomic_private_write, configuration_path, read_managed_file
 
 CA = "BROKER_TLS_CA"
 CERT = "BROKER_TLS_CERT"
@@ -16,19 +16,20 @@ KEY = "BROKER_TLS_KEY"
 
 
 def broker_ca_file(env_file):
-    return env_file.absolute().with_name(env_file.name + ".broker-ca.pem")
+    env_file = configuration_path(env_file)
+    return env_file.with_name(env_file.name + ".broker-ca.pem")
 
 
 def read_host_ca(path):
     try:
-        return read_regular_file(path, private=True)
+        return read_managed_file(path, private=True)
     except (FileNotFoundError, UnicodeError):
         return None
 
 
 def reusable_credentials(target, *, renew):
     try:
-        values = json.loads(read_regular_file(target, private=True))
+        values = json.loads(read_managed_file(target, private=True))
     except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
         return None
     if (
@@ -59,6 +60,7 @@ def reusable_credentials(target, *, renew):
 
 
 def broker_credentials(env_file, *, renew=False):
+    env_file = configuration_path(env_file)
     target = env_file.with_name(env_file.name + ".broker-tls.json")
     ca_file = broker_ca_file(env_file)
     try:
@@ -67,8 +69,6 @@ def broker_credentials(env_file, *, renew=False):
         if not renew and (values is None or cached_ca != values[CA]):
             raise RuntimeError("RabbitMQ credentials are missing or invalid; run pnpm dev:up")
         if values is None:
-            target = configuration_write_path(target)
-            ca_file = configuration_write_path(ca_file)
             with TemporaryDirectory() as temporary:
                 directory = Path(temporary)
                 ca_key, ca = issue_ca(directory, "Café Development RabbitMQ")

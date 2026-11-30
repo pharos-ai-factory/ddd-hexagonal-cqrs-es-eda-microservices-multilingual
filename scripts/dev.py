@@ -20,7 +20,7 @@ from secret_files import (
     atomic_private_write,
     broker_url,
     compose_environment,
-    configuration_write_path,
+    configuration_path,
     read_configuration,
     resolve_files,
 )
@@ -48,7 +48,7 @@ def free_port():
 
 
 def configure(path, disposable=False):
-    path = configuration_write_path(path)
+    path = configuration_path(path)
     try:
         values = read_configuration(path)
     except FileNotFoundError:
@@ -89,6 +89,7 @@ def configure(path, disposable=False):
 
 
 def load(path):
+    path = configuration_path(path)
     return resolve_files(read_configuration(path), path.parent)
 
 
@@ -103,7 +104,7 @@ def compose_env(path, *, renew_broker=False):
 def compose(path, action, *args, **kwargs):
     if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
         raise ValueError("Unknown development Compose action")
-    path = Path(path).absolute()
+    path = configuration_path(path)
     if "env" not in kwargs:
         if action in ("down", "stop", "logs"):
             kwargs["env"] = dict(
@@ -259,7 +260,7 @@ def main():
         "--env-file",
         type=Path,
         default=ROOT / ".local/dev.env",
-        help="configure and up write configuration beneath this checkout's .local directory",
+        help="select a configuration file beneath this checkout's .local directory",
     )
     args = parser.parse_args()
     if args.action == "configure":

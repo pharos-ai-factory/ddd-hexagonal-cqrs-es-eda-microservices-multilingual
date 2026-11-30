@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from secret_files import configuration_path
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -26,13 +28,16 @@ def playwright_arguments(arguments):
 
 def main():
     arguments = playwright_arguments(sys.argv[1:])
+    env_file = configuration_path(os.environ.get("CAFE_ENV_FILE", ROOT / ".local/dev.env"))
+    if env_file.is_symlink():
+        raise ValueError("Configuration target must be a regular file")
+    env_path = env_file.relative_to(ROOT)
     security = json.loads(
         subprocess.check_output(["docker", "info", "--format", "{{json .SecurityOptions}}"], text=True)
     )
     command = ["docker", "run", "--rm", "--network", "host", "--ipc", "host"]
     if "name=rootless" not in security:
         command += ["--user", f"{os.getuid()}:{os.getgid()}"]
-    env_path = Path(os.environ.get("CAFE_ENV_FILE", ".local/dev.env")).resolve().relative_to(ROOT)
     command += [
         "-e",
         "CAFE_ENV_FILE=" + str(env_path),

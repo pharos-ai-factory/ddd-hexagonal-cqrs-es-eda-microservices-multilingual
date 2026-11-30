@@ -146,7 +146,8 @@ provider failure control requires serial execution in one disposable project.
 
 `pnpm test:browser` runs the browser scenario against the existing development
 stack. It adds demonstration data and removes test channel history during the
-recovery exercise. `CAFE_ENV_FILE` selects a different repository-local env file.
+recovery exercise. `CAFE_ENV_FILE` selects an env file beneath the checkout's
+`.local/` directory.
 Before adding an offer or opening an order, the test host waits for the owning
 consumer's committed published projection using its runtime read credentials.
 The browser's menu update alone does not prove RabbitMQ delivery has completed.

@@ -37,14 +37,14 @@ class ToolingInputsTest(unittest.TestCase):
         up.assert_not_called()
 
     def test_compose_keeps_config_relative_to_the_callers_directory(self):
-        selected = ROOT / "scripts" / "local.env"
+        selected = ROOT / ".local/tooling-tests/local.env"
         environment = {"COMPOSE_PROJECT_NAME": "local-fixture"}
         with (
-            chdir(selected.parent),
+            chdir(ROOT / "scripts"),
             patch("dev.compose_env", return_value=environment) as read,
             patch("dev.subprocess.run") as execute,
         ):
-            compose(Path(selected.name), "config")
+            compose(Path("../.local/tooling-tests/local.env"), "config")
         read.assert_called_once_with(selected)
         args, kwargs = execute.call_args
         self.assertIn(f"--env-file={selected}", args[0])
@@ -52,16 +52,16 @@ class ToolingInputsTest(unittest.TestCase):
         self.assertEqual(kwargs["env"], environment)
 
     def test_watch_keeps_config_relative_to_the_callers_directory(self):
-        selected = ROOT / "scripts" / "local.env"
+        selected = ROOT / ".local/tooling-tests/local.env"
         with (
-            chdir(selected.parent),
+            chdir(ROOT / "scripts"),
             patch("dev.up") as up,
             patch("dev.compose_env") as read,
             patch("developer.subprocess.Popen"),
             patch("developer.os.killpg"),
             patch("developer.run") as execute,
         ):
-            watch(["operations"], Path(selected.name))
+            watch(["operations"], Path("../.local/tooling-tests/local.env"))
         up.assert_called_once_with(selected)
         read.assert_called_once_with(selected)
         self.assertIn(f"--env-file={selected}", execute.call_args.args[0])

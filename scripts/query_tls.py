@@ -7,7 +7,7 @@ import ssl
 import subprocess
 from tempfile import TemporaryDirectory
 
-from secret_files import atomic_private_write, configuration_write_path, read_regular_file
+from secret_files import atomic_private_write, configuration_path, read_managed_file
 
 RENEWAL_WINDOW_SECONDS = 7 * 24 * 60 * 60
 WORKLOADS = (
@@ -112,7 +112,7 @@ def issue(directory):
 def reusable_credentials(target):
     """Check the entire credential set before making it available to Compose."""
     try:
-        values = json.loads(read_regular_file(target, private=True))
+        values = json.loads(read_managed_file(target, private=True))
     except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
         return None
     if (
@@ -158,12 +158,12 @@ def has_dns_identity(details, name):
 
 
 def provision(env_file):
+    env_file = configuration_path(env_file)
     target = env_file.with_name(env_file.name + ".query-tls.json")
     try:
         values = reusable_credentials(target)
         if values is not None:
             return values
-        target = configuration_write_path(target)
         with TemporaryDirectory() as directory:
             values = issue(Path(directory))
     except (OSError, subprocess.CalledProcessError):

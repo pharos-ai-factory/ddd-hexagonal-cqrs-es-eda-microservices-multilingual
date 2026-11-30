@@ -1,6 +1,6 @@
 """Protected development configuration and per-developer secret-file references."""
 
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 import errno
 import os
 from pathlib import Path
@@ -28,11 +28,11 @@ def _local_configuration_path(path):
     return None
 
 
-def configuration_write_path(path):
-    """Keep generated development configuration in real checkout-local directories."""
+def configuration_path(path):
+    """Keep development configuration in real directories beneath the checkout's .local."""
     target = _local_configuration_path(path)
     if target is None:
-        raise ValueError("Write development configuration beneath this checkout's .local directory")
+        raise ValueError("Select a configuration file beneath this checkout's .local directory")
     return target
 
 
@@ -59,7 +59,7 @@ def _configuration_parent(target, *, create=False):
 
 def atomic_private_write(path, text):
     """Atomically replace a private regular file beneath the checkout's .local directory."""
-    target = configuration_write_path(path)
+    target = configuration_path(path)
     with _configuration_parent(target, create=True) as directory:
         try:
             existing = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
@@ -85,35 +85,37 @@ def atomic_private_write(path, text):
                 pass
 
 
-def read_regular_file(path, *, private=False):
-    """Read a regular file. Private files must belong to the effective user."""
-    target = _local_configuration_path(path)
-    parent = _configuration_parent(target) if target is not None else nullcontext()
-    filename = target.name if target is not None else path
+def _read_regular_file(filename, *, private=False, directory=None):
     kind = "a private regular file owned by the current user" if private else "a regular file"
-    with parent as directory:
-        try:
-            descriptor = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-        except OSError as error:
-            if error.errno == errno.ELOOP:
-                raise ValueError(f"Configuration target must be {kind}") from None
-            raise
-        try:
-            info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode) or (
-                private and (info.st_uid != os.geteuid() or info.st_mode & 0o077)
-            ):
-                raise ValueError(f"Configuration target must be {kind}")
-            with open(descriptor, encoding="utf-8", closefd=False) as stream:
-                return stream.read()
-        finally:
-            os.close(descriptor)
+    try:
+        descriptor = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(f"Configuration target must be {kind}") from None
+        raise
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or (
+            private and (info.st_uid != os.geteuid() or info.st_mode & 0o077)
+        ):
+            raise ValueError(f"Configuration target must be {kind}")
+        with open(descriptor, encoding="utf-8", closefd=False) as stream:
+            return stream.read()
+    finally:
+        os.close(descriptor)
+
+
+def read_managed_file(path, *, private=False):
+    """Open configuration and development TLS files relative to the checkout."""
+    target = configuration_path(path)
+    with _configuration_parent(target) as directory:
+        return _read_regular_file(target.name, private=private, directory=directory)
 
 
 def read_configuration(path):
     return dict(
         line.split("=", 1)
-        for line in read_regular_file(path).splitlines()
+        for line in read_managed_file(path).splitlines()
         if line and not line.startswith("#")
     )
 
@@ -131,7 +133,18 @@ def resolve_files(values, directory):
             path = Path(filename)
             if not path.is_absolute():
                 path = directory / path
-            value = read_regular_file(path, private=True).removesuffix("\n").removesuffix("\r")
+            # Only a credential reference from a loaded configuration may name
+            # an external file. Managed references keep the checkout-anchored read.
+            target = _local_configuration_path(path)
+            value = (
+                (
+                    read_managed_file(target, private=True)
+                    if target is not None
+                    else _read_regular_file(path, private=True)
+                )
+                .removesuffix("\n")
+                .removesuffix("\r")
+            )
             if not value.strip():
                 raise ValueError()
         except (OSError, ValueError):

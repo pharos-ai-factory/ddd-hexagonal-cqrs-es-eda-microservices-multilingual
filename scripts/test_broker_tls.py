@@ -42,23 +42,16 @@ class BrokerTLSTest(unittest.TestCase):
         self.assertNotEqual(replaced["BROKER_TLS_REVISION"], credentials["BROKER_TLS_REVISION"])
         self.assertEqual(broker_ca_file(self.env_file).read_text(), replaced[CA])
 
-    def test_external_valid_sidecars_are_reused_without_writes(self):
-        credentials = broker_credentials(self.env_file, renew=True)
+    def test_broker_credentials_reject_an_external_configuration(self):
         external = self.checkout / "external.env"
-        bundle = external.with_name("external.env.broker-tls.json")
-        ca_file = broker_ca_file(external)
-        bundle.write_bytes(self.target.read_bytes())
-        ca_file.write_text(credentials[CA])
-        bundle.chmod(0o600)
-        ca_file.chmod(0o600)
-
-        self.assertEqual(broker_credentials(external), credentials)
-        ca_file.unlink()
-        with self.assertRaisesRegex(RuntimeError, "run pnpm dev:up"):
-            broker_credentials(external)
-        with self.assertRaisesRegex(ValueError, r"checkout's \.local directory"):
-            broker_credentials(external, renew=True)
-        self.assertFalse(ca_file.exists())
+        for renew in (False, True):
+            with (
+                self.subTest(renew=renew),
+                patch("broker_tls.read_managed_file") as read,
+                self.assertRaisesRegex(ValueError, r"checkout's \.local directory"),
+            ):
+                broker_credentials(external, renew=renew)
+            read.assert_not_called()
 
     def test_symlink_ca_file_is_rejected_before_issuance(self):
         external = self.checkout / "outside.pem"

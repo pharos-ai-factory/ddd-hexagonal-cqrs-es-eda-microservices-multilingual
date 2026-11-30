@@ -51,17 +51,20 @@ class SecretFilesTest(unittest.TestCase):
         self.assertEqual(list(outside.iterdir()), [])
 
     def test_configuration_loading_refuses_nonregular_files(self):
-        path = self.checkout / "outside.env"
-        path.mkdir()
+        path = self.local / "dev.env"
+        path.mkdir(parents=True)
         with self.assertRaisesRegex(ValueError, "must be a regular file"):
             dev.load(path)
 
-    def test_configuration_outside_local_is_read_only(self):
+    def test_configuration_outside_local_is_refused_for_reads_and_writes(self):
         path = self.checkout / "outside.env"
         path.write_text("NOTE=keep\n")
-        self.assertEqual(dev.load(path), {"NOTE": "keep"})
-        with self.assertRaisesRegex(ValueError, r"beneath this checkout's \.local directory"):
-            dev.configure(path)
+        for operation in (dev.load, dev.configure):
+            with (
+                self.subTest(operation=operation),
+                self.assertRaisesRegex(ValueError, r"beneath this checkout's \.local directory"),
+            ):
+                operation(path)
         self.assertEqual(path.read_text(), "NOTE=keep\n")
 
     def test_symlinks_cannot_overwrite_another_file(self):
