@@ -72,10 +72,12 @@ jobs:
         run: |
           node --enable-source-maps --import tsx --test --experimental-test-coverage \
             --test-coverage-include='services/*/src/**/*.{ts,tsx}' \
-            --test-coverage-exclude='**/*.test.{ts,tsx}' \
+            --test-coverage-include='scripts/**/*.{mjs,ts}' \
+            --test-coverage-exclude='**/*.test.{mjs,ts,tsx}' \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=.local/sonar/typescript.lcov \
-            'services/engagement/src/**/*.test.{ts,tsx}' 'services/web/src/**/*.test.{ts,tsx}'
+            'services/engagement/src/**/*.test.{ts,tsx}' 'services/web/src/**/*.test.{ts,tsx}' \
+            'scripts/*.test.mjs' 'scripts/docs/*.test.ts'
 
       - name: Collect disposable integration coverage
         env:
