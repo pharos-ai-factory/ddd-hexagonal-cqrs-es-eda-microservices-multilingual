@@ -62,6 +62,16 @@ jobs:
           "$python" -m coverage run \
             --append --branch --source=services/operations/src/operations,scripts \
             -m unittest discover -s scripts -p 'test_*.py'
+          "$python" -m coverage run --append --branch --source=scripts scripts/generate_query_grpc.py
+          generated_changes=$(git status --porcelain --untracked-files=all -- \
+            services/api/adaptors/messaging/querygrpc/generated \
+            services/storefront/adaptors/messaging/querygrpc/generated \
+            services/operations/src/operations/adaptors/generated \
+            services/engagement/src/adaptors/generated)
+          if [[ -n "$generated_changes" ]]; then
+            printf 'Generated query bindings differ from the checkout\n%s\n' "$generated_changes"
+            exit 1
+          fi
           "$python" -m coverage xml --omit='scripts/test_*.py' -o .local/sonar/python.xml
 
       - name: Collect TypeScript coverage
