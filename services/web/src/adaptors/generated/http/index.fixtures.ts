@@ -1098,8 +1098,8 @@ const createSet = (fixtures: Record<string, unknown>, seed: number): FixtureSet 
         if (route in routes) yield createFixture(key, fixtures[key], seed);
       }
     },
-    forEach: (callback) => [...set].forEach(callback),
-    map: (callback) => [...set].map(callback),
+    forEach: (callback) => [...set].forEach((fixture, index) => callback(fixture, index)),
+    map: (callback) => [...set].map((fixture, index) => callback(fixture, index)),
     get: (key: string) => {
       const route = toKey(key);
       if (!(route in fixtures)) throw new Error(`The set has no fixture for ${key}`);

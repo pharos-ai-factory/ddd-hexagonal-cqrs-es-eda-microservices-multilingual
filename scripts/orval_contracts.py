@@ -34,7 +34,16 @@ def generate(root: Path, document: dict, output: Path) -> None:
             check=True,
         )
     for path in output.rglob("*.ts"):
-        lines = (line.rstrip() for line in path.read_text().splitlines())
+        source = path.read_text()
+        if path.name == "index.fixtures.ts":
+            # FixtureSet promises exactly the fixture and its index. A direct
+            # Array callback also exposes the internal array as a third argument.
+            for iterator in ("forEach", "map"):
+                source = source.replace(
+                    f"[...set].{iterator}(callback)",
+                    f"[...set].{iterator}((fixture, index) => callback(fixture, index))",
+                )
+        lines = (line.rstrip() for line in source.splitlines())
         path.write_text("\n".join(lines).rstrip() + "\n")
 
 
