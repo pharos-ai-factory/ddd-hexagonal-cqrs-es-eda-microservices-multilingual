@@ -109,6 +109,20 @@ project before the acceptance journey; the development dataset is preserved.
 The test project is removed at completion, including on failure. Use
 `python3 scripts/integration.py --keep` to retain it for diagnosis.
 
+### SonarQube coverage
+
+The [SonarQube workflow](.github/workflows/sonarqube.yaml) collects coverage
+from the native test suites, disposable integration processes and Chromium
+browser journeys. Its integration runner uses a fresh project and a
+[Compose override](devops/integration-coverage.yaml) to collect Go counters,
+Python branch coverage and Node coverage from real service processes.
+The browser coverage build supplies source maps for Web.
+
+The runner stops the applications to flush their coverage, combines the
+profiles and removes the disposable project. The workflow transfers the
+source-level reports to the scan job. Only that job can request a SonarQube
+token.
+
 The RabbitMQ transport check verifies the TLS-only listener, checks rejection
 of a wrong identity or missing trust root, and observes TLS connections from the
 live API and all six owners before stopping them for isolated delivery fixtures.

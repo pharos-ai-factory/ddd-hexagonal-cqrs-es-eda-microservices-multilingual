@@ -1,0 +1,53 @@
+# Coverage for the disposable integration project.
+services:
+  api:
+    build:
+      args: { CAFE_GO_COVERAGE: '1' }
+    environment: { GOCOVERDIR: /coverage }
+    volumes: ['${CAFE_COVERAGE_DIR:?}/api-live:/coverage']
+  realtime-gateway:
+    build:
+      args: { CAFE_GO_COVERAGE: '1' }
+    environment: { GOCOVERDIR: /coverage }
+    volumes: ['${CAFE_COVERAGE_DIR:?}/api-live:/coverage']
+  storefront:
+    build:
+      args: { CAFE_GO_COVERAGE: '1' }
+    environment: { GOCOVERDIR: /coverage }
+    volumes: ['${CAFE_COVERAGE_DIR:?}/storefront-live:/coverage']
+  topology:
+    build:
+      args: { CAFE_GO_COVERAGE: '1' }
+    environment: { GOCOVERDIR: /coverage }
+    volumes: ['${CAFE_COVERAGE_DIR:?}/storefront-live:/coverage']
+  operations:
+    build:
+      args: { CAFE_PYTHON_COVERAGE: '1' }
+    environment: { COVERAGE_FILE: /coverage/.coverage }
+    volumes:
+      - '${CAFE_COVERAGE_DIR:?}/operations-live:/coverage'
+      - ./operations.coveragerc:/app/.coveragerc:ro
+    command:
+      - /app/.venv/bin/python
+      - -m
+      - coverage
+      - run
+      - --source=/app/src/operations
+      - -m
+      - uvicorn
+      - operations.apps.service:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - '8080'
+  engagement:
+    build:
+      args: { CAFE_ENGAGEMENT_COVERAGE: '1' }
+    environment:
+      NODE_OPTIONS: --enable-source-maps
+      NODE_V8_COVERAGE: /coverage
+    volumes: ['${CAFE_COVERAGE_DIR:?}/engagement-live:/coverage']
+  ingress:
+    build:
+      args: { CAFE_WEB_COVERAGE: '1' }

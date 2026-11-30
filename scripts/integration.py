@@ -9,10 +9,12 @@ import sys
 import time
 from inspect_workflow import query
 from dev import ROOT, configure, compose, test_environment, up, wait_ready
+from integration_coverage import coverage_directory, go_profile
 from journey import run
 
 
 def execute(env_file, keep=False):
+    coverage = coverage_directory()
     reports = ROOT / ".local/bdd"
     reports.mkdir(parents=True, exist_ok=True)
     values = configure(env_file, disposable=True)
@@ -20,9 +22,22 @@ def execute(env_file, keep=False):
         raise RuntimeError("Integration fixtures require a disposable test project")
     passed = False
     failures = []
+    profile_python = [sys.executable, "-m", "coverage", "run", "--branch", "--parallel-mode"]
+    go_test = [
+        sys.executable,
+        "scripts/go.py",
+        "test",
+        "-race",
+        "-tags",
+        "integration",
+        "-count=1",
+        "-timeout=120s",
+    ]
 
     def check(label, arguments, environment):
         # Independent test failures must not hide the other regression lanes.
+        if coverage is not None and arguments[0] == sys.executable and arguments[1].endswith(".py"):
+            arguments = [*profile_python, "--source=scripts", *arguments[1:]]
         result = subprocess.run(arguments, cwd=ROOT, env=environment, check=False)
         if result.returncode:
             failures.append(label)
@@ -48,28 +63,28 @@ def execute(env_file, keep=False):
         check(
             "Go PostgreSQL/RabbitMQ",
             [
-                sys.executable,
-                "scripts/go.py",
-                "test",
-                "-race",
-                "-tags",
-                "integration",
-                "-count=1",
-                "-timeout=120s",
+                *go_test,
+                *go_profile(coverage, "storefront"),
                 "./adaptors/persistence/postgres",
                 "./adaptors/messaging/amqp",
                 "./contexts/ordering/application/...",
             ],
-            dict(environment, BDD_REPORT_DIR=str(reports)),
+            dict(environment, BDD_REPORT_DIR=str(reports), CAFE_GO_PROJECT="services/storefront"),
         )
+        python_test = ["uv", "run", "--project", "services/operations", "pytest"]
+        python_environment = environment
+        if coverage is not None:
+            operations = ROOT / "services/operations/src"
+            python_test = [*profile_python, "--source=" + str(operations / "operations"), "-m", "pytest"]
+            python_environment = dict(
+                environment,
+                COVERAGE_FILE=str(coverage / "operations-native/.coverage"),
+                PYTHONPATH=str(operations),
+            )
         check(
             "Python PostgreSQL/RabbitMQ",
             [
-                "uv",
-                "run",
-                "--project",
-                "services/operations",
-                "pytest",
+                *python_test,
                 "-q",
                 "services/operations/tests/persistence_integration.py",
                 "services/operations/tests/command_transaction_integration.py",
@@ -79,27 +94,35 @@ def execute(env_file, keep=False):
                 "services/operations/tests/internal_commands_integration.py",
                 "services/operations/tests/publication_outbox_integration.py",
             ],
-            environment,
+            python_environment,
         )
-        check(
-            "TypeScript PostgreSQL/RabbitMQ",
-            [
-                "pnpm",
-                "--filter",
-                "@cafe/engagement",
-                "exec",
+        engagement_cases = (
+            "src/adaptors/persistence/postgres-database.integration.ts",
+            "src/adaptors/persistence/command-transaction.integration.ts",
+            "src/adaptors/persistence/realtime-bus.integration.ts",
+            "src/adaptors/messaging/rabbitmq-consumer.integration.ts",
+            "src/adaptors/persistence/corrupt-receipts.integration.ts",
+            "src/adaptors/persistence/command-outbox.integration.ts",
+            "src/adaptors/persistence/integration-event-outbox.integration.ts",
+        )
+        engagement_test = ["pnpm", "--filter", "@cafe/engagement", "exec", "tsx", "--test", *engagement_cases]
+        if coverage is not None:
+            engagement_test = [
+                "node",
+                "--enable-source-maps",
+                "--import",
                 "tsx",
                 "--test",
-                "src/adaptors/persistence/postgres-database.integration.ts",
-                "src/adaptors/persistence/command-transaction.integration.ts",
-                "src/adaptors/persistence/realtime-bus.integration.ts",
-                "src/adaptors/messaging/rabbitmq-consumer.integration.ts",
-                "src/adaptors/persistence/corrupt-receipts.integration.ts",
-                "src/adaptors/persistence/command-outbox.integration.ts",
-                "src/adaptors/persistence/integration-event-outbox.integration.ts",
-            ],
-            environment,
-        )
+                "--experimental-test-coverage",
+                "--test-coverage-include=services/engagement/src/**/*.ts",
+                "--test-coverage-exclude=**/*.integration.ts",
+                "--test-reporter=spec",
+                "--test-reporter-destination=stdout",
+                "--test-reporter=lcov",
+                "--test-reporter-destination=" + str(coverage / "engagement-native.lcov"),
+                *("services/engagement/" + case for case in engagement_cases),
+            ]
+        check("TypeScript PostgreSQL/RabbitMQ", engagement_test, environment)
         # Component fixtures deliberately contain partial roots. The journey
         # starts from empty business tables in this disposable project only.
         for owner in ("menu", "ordering", "preparation", "collection", "loyalty", "communication"):
@@ -185,17 +208,7 @@ def execute(env_file, keep=False):
         )
         check(
             "Overlapping API instances and reconnects",
-            [
-                sys.executable,
-                "scripts/go.py",
-                "test",
-                "-race",
-                "-tags",
-                "integration",
-                "-count=1",
-                "-timeout=120s",
-                "./adaptors/messaging",
-            ],
+            [*go_test, *go_profile(coverage, "api"), "./adaptors/messaging"],
             dict(environment, CAFE_GO_PROJECT="services/api"),
         )
         check("RabbitMQ request recovery", [sys.executable, "tests/infrastructure/request_recovery.py"], live)
@@ -239,10 +252,20 @@ def execute(env_file, keep=False):
             os.environ.pop("PAUSED_CONSUMERS", None)
         else:
             os.environ["PAUSED_CONSUMERS"] = previous_pause
-        if not passed:
-            compose(env_file, "logs", "--tail", "30", "storefront", "operations", "engagement")
-        if not keep:
-            compose(env_file, "down", "--volumes", "--remove-orphans")
+        try:
+            if not passed:
+                compose(env_file, "logs", "--tail", "30", "storefront", "operations", "engagement")
+            elif coverage is not None:
+                compose(env_file, "stop", "api", "realtime-gateway", "storefront", "operations", "engagement")
+                compose(
+                    env_file,
+                    "cp",
+                    "engagement:/repo/services/engagement/dist/.",
+                    str(coverage / "engagement-build"),
+                )
+        finally:
+            if not keep:
+                compose(env_file, "down", "--volumes", "--remove-orphans")
 
 
 if __name__ == "__main__":

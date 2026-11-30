@@ -6,6 +6,7 @@ COPY services/engagement/package.json services/engagement/package.json
 COPY services/web/package.json services/web/package.json
 RUN pnpm install --frozen-lockfile
 COPY services/web services/web
+ARG CAFE_WEB_COVERAGE=0
 RUN pnpm --filter @cafe/web build
 
 FROM nginxinc/nginx-unprivileged:1.28-alpine
