@@ -1,6 +1,5 @@
 """Combine actual Go unit, native integration and live service coverage for SonarQube."""
 
-import argparse
 import os
 from pathlib import Path
 import re
@@ -59,7 +58,7 @@ def merge_profiles(profiles, output):
             )
 
 
-def combine_module(module, unit_dir, integration_dir, staging):
+def combine_module(module, unit_dir, integration_dir, staging, toolchain):
     """Convert live binary counters with Go's toolchain, then combine all three reports."""
     project = ROOT / "services" / module
     inputs = []
@@ -82,30 +81,21 @@ def combine_module(module, unit_dir, integration_dir, staging):
             "-o=" + os.path.relpath(live, project),
         ],
         cwd=ROOT,
-        env=dict(os.environ, CAFE_GO_PROJECT=f"services/{module}"),
+        env=dict(os.environ, GOTOOLCHAIN=toolchain, CAFE_GO_PROJECT=f"services/{module}"),
         check=True,
     )
     reports = [unit_dir / (module + ".out"), integration_dir / (module + "-native.out"), live]
     merge_profiles(reports, staging / (module + ".out"))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--unit-dir", required=True, type=Path)
-    parser.add_argument("--integration-dir", required=True, type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
-    args = parser.parse_args()
-    if args.output_dir.resolve() == args.unit_dir.resolve():
-        parser.error("Choose an output directory separate from the unit reports")
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="go-coverage-", dir=args.output_dir) as directory:
+def collect_profiles(workspace, stage, toolchain):
+    """Build Go reports using the integration collector's private workspace."""
+    output = stage / "merged-go"
+    output.mkdir()
+    with tempfile.TemporaryDirectory(prefix="go-coverage-", dir=output) as directory:
         staging = Path(directory)
         for module in LIVE_WORKLOADS:
-            combine_module(module, args.unit_dir, args.integration_dir, staging)
+            combine_module(module, workspace / "unit", workspace, staging, toolchain)
         for module in LIVE_WORKLOADS:
             report = module + ".out"
-            (staging / report).replace(args.output_dir / report)
-
-
-if __name__ == "__main__":
-    main()
+            (staging / report).replace(output / report)

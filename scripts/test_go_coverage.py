@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import go_coverage
-from go_coverage import combine_module, merge_profiles
+from go_coverage import collect_profiles, combine_module, merge_profiles
 
 
 class GoCoverageProfileTests(unittest.TestCase):
@@ -78,6 +78,21 @@ class GoLiveWorkloadTests(unittest.TestCase):
             directory.mkdir()
         self.enterContext(patch.object(go_coverage, "ROOT", self.root))
 
+    def test_collection_publishes_only_the_two_module_profiles(self):
+        def combine(module, unit, workspace, staging, toolchain):
+            self.assertEqual(unit, self.raw / "unit")
+            self.assertEqual(workspace, self.raw)
+            self.assertEqual(toolchain, "go1.27.1")
+            (staging / f"{module}.out").write_text(f"{module} report")
+            (staging / f"{module}-live.out").write_text("intermediate report")
+
+        with patch.object(go_coverage, "combine_module", side_effect=combine):
+            collect_profiles(self.raw, self.staging, "go1.27.1")
+        self.assertEqual(
+            {entry.name: entry.read_text() for entry in (self.staging / "merged-go").iterdir()},
+            {"api.out": "api report", "storefront.out": "storefront report"},
+        )
+
     def test_all_live_workloads_are_passed_to_one_covdata_command_per_module(self):
         for module, workloads in (
             ("api", ("api-live", "realtime-gateway-live")),
@@ -94,7 +109,7 @@ class GoLiveWorkloadTests(unittest.TestCase):
                 live = self.staging / f"{module}-live.out"
                 live.write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 3\n")
                 with patch.object(go_coverage.subprocess, "run") as run:
-                    combine_module(module, self.unit, self.raw, self.staging)
+                    combine_module(module, self.unit, self.raw, self.staging, "go1.27.1")
                 run.assert_called_once()
                 self.assertEqual(
                     run.call_args.args[0][2:],
@@ -107,6 +122,7 @@ class GoLiveWorkloadTests(unittest.TestCase):
                     ],
                 )
                 self.assertEqual(run.call_args.kwargs["env"]["CAFE_GO_PROJECT"], f"services/{module}")
+                self.assertEqual(run.call_args.kwargs["env"]["GOTOOLCHAIN"], "go1.27.1")
                 self.assertEqual(
                     (self.staging / f"{module}.out").read_text(),
                     "mode: atomic\nowner/sample.go:5.1,6.3 1 6\n",
@@ -126,5 +142,5 @@ class GoLiveWorkloadTests(unittest.TestCase):
                     with self.assertRaisesRegex(
                         ValueError, "No matching live Go coverage.*realtime-gateway-live"
                     ):
-                        combine_module("api", self.unit, self.raw, self.staging)
+                        combine_module("api", self.unit, self.raw, self.staging, "go1.27.1")
             run.assert_not_called()

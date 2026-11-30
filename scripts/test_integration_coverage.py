@@ -93,38 +93,44 @@ class IntegrationCoverageTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_report_collection_separates_sources_and_keeps_the_native_lcov(self):
-        with patch.object(coverage.subprocess, "run") as run:
+        with patch.object(coverage, "collect_profiles"):
             with self.assertRaisesRegex(RuntimeError, "operations-native"):
                 coverage.collect_reports(self.workspace)
-            (self.workspace / "reports").rmdir()
-            for group in ("operations-native", "operations-live", "tooling"):
-                directory = self.workspace / group
-                directory.mkdir()
-                (directory / ".coverage.fixture").touch()
-            (self.workspace / "browser").mkdir()
-            (self.workspace / "browser/browser.lcov").write_text("browser report")
-            native = "TN:\nSF:src/exercised.ts\nDA:1,1\nend_of_record\n"
-            (self.workspace / "engagement-native.lcov").write_text(native)
-            (self.reports / ".coverage").write_text("Python unit data")
-            (self.reports / "typescript.lcov").write_text("TypeScript unit report")
-            stage = self.workspace / "reports"
-            engagement_output = self.workspace / "engagement-report"
+        stage = self.workspace / "reports"
+        stage.rmdir()
+        for group in ("operations-native", "operations-live", "tooling"):
+            directory = self.workspace / group
+            directory.mkdir()
+            (directory / ".coverage.fixture").touch()
+        (self.workspace / "browser").mkdir()
+        (self.workspace / "browser/browser.lcov").write_text("browser report")
+        native = "TN:\nSF:src/exercised.ts\nDA:1,1\nend_of_record\n"
+        (self.workspace / "engagement-native.lcov").write_text(native)
+        (self.reports / ".coverage").write_text("Python unit data")
+        (self.reports / "typescript.lcov").write_text("TypeScript unit report")
+        engagement_output = self.workspace / "engagement-report"
 
-            def report(arguments, **options):
-                if "scripts/go_coverage.py" in arguments:
-                    (stage / "merged-go").mkdir()
-                    for service in ("api", "storefront"):
-                        (stage / f"merged-go/{service}.out").write_text("Go report")
-                elif "combine" in arguments:
-                    Path(options["env"]["COVERAGE_FILE"]).write_text("Combined Python data")
-                elif "xml" in arguments:
-                    (stage / "python.xml").write_text("Python report")
+        def go_reports(workspace, destination, toolchain):
+            self.assertEqual(
+                (workspace, destination, toolchain), (self.workspace, stage, coverage.GO_TOOLCHAIN)
+            )
+            (destination / "merged-go").mkdir()
+            for service in ("api", "storefront"):
+                (destination / f"merged-go/{service}.out").write_text("Go report")
 
-            run.reset_mock()
-            run.side_effect = report
+        def report(arguments, **options):
+            if "combine" in arguments:
+                Path(options["env"]["COVERAGE_FILE"]).write_text("Combined Python data")
+            elif "xml" in arguments:
+                (stage / "python.xml").write_text("Python report")
+
+        with (
+            patch.object(coverage, "collect_profiles", side_effect=go_reports),
+            patch.object(coverage.subprocess, "run", side_effect=report) as run,
+        ):
             with self.assertRaisesRegex(RuntimeError, "engagement-live.lcov"):
                 coverage.collect_reports(self.workspace)
-        _, combine, xml, node = (call.args[0] for call in run.call_args_list)
+        combine, xml, node = (call.args[0] for call in run.call_args_list)
         self.assertIn("--rcfile=devops/operations.coveragerc", combine)
         self.assertIn("--append", combine)
         self.assertIn(str(stage / "python.xml"), xml)
@@ -138,7 +144,10 @@ class IntegrationCoverageTests(unittest.TestCase):
         # The second collector uses a fresh staging directory.
         stage.rename(self.workspace / "failed-reports")
         engagement_output.rmdir()
-        with patch.object(coverage.subprocess, "run") as run:
+        with (
+            patch.object(coverage, "collect_profiles", side_effect=go_reports),
+            patch.object(coverage.subprocess, "run") as run,
+        ):
 
             def complete_report(arguments, **options):
                 report(arguments, **options)
