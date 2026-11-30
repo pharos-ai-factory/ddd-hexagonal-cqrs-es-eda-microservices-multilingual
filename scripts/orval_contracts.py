@@ -33,15 +33,21 @@ def generate(root: Path, document: dict, output: Path) -> None:
             env=environment,
             check=True,
         )
+    fixtures = output / "index.fixtures.ts"
+    if not fixtures.is_file():
+        raise ValueError(f"Orval did not generate the expected fixture set in {fixtures}")
     for path in output.rglob("*.ts"):
         source = path.read_text()
-        if path.name == "index.fixtures.ts":
+        if path == fixtures:
             # FixtureSet promises exactly the fixture and its index. A direct
             # Array callback also exposes the internal array as a third argument.
             for iterator in ("forEach", "map"):
+                prefix = f"    {iterator}: (callback) => [...set].{iterator}"
+                original = f"{prefix}(callback),\n"
+                if source.count(original) != 1:
+                    raise ValueError(f"Unexpected Orval {iterator} callback template in {fixtures}")
                 source = source.replace(
-                    f"[...set].{iterator}(callback)",
-                    f"[...set].{iterator}((fixture, index) => callback(fixture, index))",
+                    original, f"{prefix}((fixture, index) => callback(fixture, index)),\n"
                 )
         lines = (line.rstrip() for line in source.splitlines())
         path.write_text("\n".join(lines).rstrip() + "\n")

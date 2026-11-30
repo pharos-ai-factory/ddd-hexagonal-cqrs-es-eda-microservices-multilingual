@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from http_contracts import ROOT, SOURCE, DOCUMENTS, bundle
 from orval_contracts import OUTPUT, generate
 
@@ -36,6 +37,22 @@ class FrontendContractsTests(unittest.TestCase):
                 text=True,
                 capture_output=True,
             )
+
+    def test_generation_rejects_an_unrecognised_fixture_callback_template(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            fixtures = output / "index.fixtures.ts"
+            original = (
+                "    forEach: (callback) => [...set].forEach(callback),\n"
+                "    map: (changed) => [...set].map(changed),\n"
+            )
+            fixtures.write_text(original)
+            with (
+                patch("orval_contracts.subprocess.run"),
+                self.assertRaisesRegex(ValueError, "Unexpected Orval map callback template"),
+            ):
+                generate(ROOT, {}, output)
+            self.assertEqual(fixtures.read_text(), original)
 
     def test_incompatible_inputs_and_outputs_break_actual_frontend_calls(self):
         document = bundle(SOURCE / DOCUMENTS["api"])
