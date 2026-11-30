@@ -18,7 +18,9 @@ class FrontendContractsTests(unittest.TestCase):
             # Each synthetic contract is compiled against production callers and its explicit probe.
             # Native tests use the published contract and are type-checked separately.
             shutil.copytree(
-                ROOT / "services/web/src", target / "src", ignore=shutil.ignore_patterns("*.test.ts", "*.test.tsx")
+                ROOT / "services/web/src",
+                target / "src",
+                ignore=shutil.ignore_patterns("*.test.ts", "*.test.tsx"),
             )
             configuration = json.loads((ROOT / "services/web/tsconfig.json").read_text())
             configuration["extends"] = str(ROOT / "tsconfig.strict.json")
