@@ -1,10 +1,13 @@
 package sessions
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestDisconnectCompletesOnlyAfterGatewayAcceptance(t *testing.T) {
@@ -16,29 +19,35 @@ func TestDisconnectCompletesOnlyAfterGatewayAcceptance(t *testing.T) {
 		accepted bool
 	}{
 		{"accepted", http.StatusOK, `{"result":{}}`, true},
-		{"authority refused", http.StatusForbidden, `{"error":{"code":100}}`, false},
+		{"authority refused", http.StatusForbidden, `{"result":{}}`, false},
 		{"application rejected", http.StatusOK, `{"error":{"code":100}}`, false},
 		{"unreadable reply", http.StatusOK, `not JSON`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			received := make(chan struct {
+			type request struct {
 				method, path, key, mode, content, actor string
 				err                                     error
-			}, 1)
+			}
+			received := make(chan request, 1)
+			var calls atomic.Int32
 			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var body struct{ User string }
-				err := json.NewDecoder(r.Body).Decode(&body)
-				received <- struct {
-					method, path, key, mode, content, actor string
-					err                                     error
-				}{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body.User, err}
+				if calls.Add(1) == 1 {
+					var body struct{ User string }
+					err := json.NewDecoder(r.Body).Decode(&body)
+					received <- request{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body.User, err}
+				}
 				w.WriteHeader(test.status)
 				_, _ = w.Write([]byte(test.response))
 			}))
 			t.Cleanup(gateway.Close)
 			store := &ValkeySessionStore{url: gateway.URL, key: "fixture-session-authority", http: gateway.Client()}
-			if err := store.disconnect(t.Context(), actor); (err == nil) != test.accepted {
-				t.Fatalf("disconnect acceptance = %v, want %t", err, test.accepted)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			if err := store.disconnect(ctx, actor); (err == nil) != test.accepted || ctx.Err() != nil {
+				t.Fatalf("disconnect acceptance = %v, deadline error = %v, want %t", err, ctx.Err(), test.accepted)
+			}
+			if count := calls.Load(); count != 1 {
+				t.Fatalf("disconnect made %d gateway requests, want 1", count)
 			}
 			select {
 			case got := <-received:

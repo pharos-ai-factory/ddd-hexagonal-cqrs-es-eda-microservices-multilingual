@@ -1,17 +1,21 @@
 package realtime
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pharos-ai-factory/ddd-hexagonal-cqrs-es-eda-microservices-multilingual/services/storefront/adaptors/persistence/postgres"
 )
 
 func TestPublishRealtimePreservesCommittedBytesAndGatewayOutcome(t *testing.T) {
 	const publicationID = "11111111-1111-4111-8111-111111111111"
-	dispatch := postgres.RealtimeDispatch{ID: publicationID, Body: []byte{0, 1, 255}}
+	// The gateway derives the delivery channel from the publisher authority and encoded envelope.
+	dispatch := postgres.RealtimeDispatch{ID: publicationID, Channel: "cafe:menu", Body: []byte{0, 1, 255}}
 	for _, test := range []struct {
 		name     string
 		status   int
@@ -19,7 +23,7 @@ func TestPublishRealtimePreservesCommittedBytesAndGatewayOutcome(t *testing.T) {
 		accepted bool
 	}{
 		{"accepted", http.StatusOK, `{"result":{}}`, true},
-		{"gateway unavailable", http.StatusServiceUnavailable, `{"error":{"code":100}}`, false},
+		{"gateway unavailable", http.StatusServiceUnavailable, `{"result":{}}`, false},
 		{"publication rejected", http.StatusOK, `{"error":{"code":100}}`, false},
 		{"unreadable reply", http.StatusOK, `not JSON`, false},
 	} {
@@ -30,16 +34,24 @@ func TestPublishRealtimePreservesCommittedBytesAndGatewayOutcome(t *testing.T) {
 				err                              error
 			}
 			received := make(chan request, 1)
+			var calls atomic.Int32
 			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var body map[string]string
-				err := json.NewDecoder(r.Body).Decode(&body)
-				received <- request{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body, err}
+				if calls.Add(1) == 1 {
+					var body map[string]string
+					err := json.NewDecoder(r.Body).Decode(&body)
+					received <- request{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body, err}
+				}
 				w.WriteHeader(test.status)
 				_, _ = w.Write([]byte(test.response))
 			}))
 			t.Cleanup(gateway.Close)
-			if err := publishRealtime(t.Context(), gateway.Client(), gateway.URL, "fixture-publisher", dispatch); (err == nil) != test.accepted {
-				t.Fatalf("publication acceptance = %v, want %t", err, test.accepted)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			if err := publishRealtime(ctx, gateway.Client(), gateway.URL, "fixture-publisher", dispatch); (err == nil) != test.accepted || ctx.Err() != nil {
+				t.Fatalf("publication acceptance = %v, deadline error = %v, want %t", err, ctx.Err(), test.accepted)
+			}
+			if count := calls.Load(); count != 1 {
+				t.Fatalf("publication made %d gateway requests, want 1", count)
 			}
 			select {
 			case got := <-received:
