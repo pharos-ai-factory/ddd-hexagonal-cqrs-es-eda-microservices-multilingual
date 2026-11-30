@@ -41,12 +41,10 @@ void test('RabbitMQ deliveries recover from a channel-only close', { timeout: 10
   const publisher = await brokerConnection(url);
   const controller = new AbortController();
   let worker: Promise<void> | undefined;
-  let deleteQueue: (() => Promise<unknown>) | undefined;
   t.after(async () => {
     controller.abort();
     try {
       await worker;
-      await deleteQueue?.();
     } finally {
       await publisher.close();
     }
@@ -54,8 +52,7 @@ void test('RabbitMQ deliveries recover from a channel-only close', { timeout: 10
 
   const sender = await publisher.createConfirmChannel();
   const queue = 'ref.channel-recovery-fixture.' + randomUUID();
-  await sender.assertQueue(queue, { durable: false });
-  deleteQueue = () => sender.deleteQueue(queue);
+  await sender.assertQueue(queue, { durable: false, expires: 60_000 });
   await confirmed(sender, '', queue, Buffer.from('first'), {});
 
   const received: string[] = [];
@@ -64,7 +61,7 @@ void test('RabbitMQ deliveries recover from a channel-only close', { timeout: 10
       url,
       queue,
       controller.signal,
-      (_stage, error) => reject(error),
+      (_stage, error) => reject(error instanceof Error ? error : new Error(String(error))),
       async (message, channel) => {
         received.push(message.content.toString());
         channel.ack(message);
