@@ -36,6 +36,7 @@ func TestRunDoesNotStartWorkersWhenPrivateQueryListenerFails(t *testing.T) {
 			workerStarts.Add(1)
 		}},
 	}
+	// Run joins every worker it starts before returning.
 	if err := service.Run(); !errors.Is(err, listenErr) || ctx.Err() == nil || workerStarts.Load() != 0 {
 		t.Fatalf("run returned %v, context error %v, workers started %d", err, ctx.Err(), workerStarts.Load())
 	}

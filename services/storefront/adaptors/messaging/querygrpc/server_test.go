@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -149,8 +150,8 @@ func TestListenAcquiresAndDrainsAQueryListener(t *testing.T) {
 	t.Cleanup(func() { _ = reserved.Close() })
 	server := New(&tls.Config{MinVersion: tls.VersionTLS12}, requests.New("menu"))
 	t.Cleanup(server.Stop)
-	if stop, err := Listen(server, reserved.Addr().String()); err == nil || stop != nil {
-		t.Fatalf("expected an error for the reserved address, got %v", err)
+	if stop, err := Listen(server, reserved.Addr().String()); !errors.Is(err, syscall.EADDRINUSE) || stop != nil {
+		t.Fatalf("expected address-in-use for the reserved listener, got %v", err)
 	}
 	address, stop := testsupport.ListenOnLoopback(t, func(address string) (func(), error) { return Listen(server, address) })
 	connection, err := net.DialTimeout("tcp", address, time.Second)
