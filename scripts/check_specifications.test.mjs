@@ -18,6 +18,7 @@ test('unrunnable and silently filtered specifications are rejected', () => {
     feature.replace('@MENU_999', '@pending'),
     feature.replace('@MENU_999', '@MENU_999 @skip'),
     feature.replace('    Then publication is rejected', ''),
+    feature.replace('the menu is published', 'the menu <unresolved> is published'),
     feature.replace('Scenario:', 'Scenario Outline:'),
     '@fast @menu\nFeature: Empty\n',
     feature.replace('Feature:', 'Not Gherkin:'),

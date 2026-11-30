@@ -78,7 +78,9 @@ export function violations(program, selected) {
     errors = [];
   function symbolAt(node) {
     let symbol = checker.getSymbolAtLocation(node);
-    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    if (symbol && (symbol.flags & ts.SymbolFlags.Alias) !== 0) {
+      symbol = checker.getAliasedSymbol(symbol);
+    }
     return symbol;
   }
   for (const file of program.getSourceFiles()) {
@@ -174,7 +176,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const program = productionProgram();
   const selected = (name) =>
     name.startsWith(path.join(root, 'services/engagement/src')) &&
-    !/\/(generated|domain)\/|\.(test|integration|test-support)\.ts$/.test(name);
+    !/\/(?:generated|domain)\//.test(name) &&
+    !/\.(?:test|integration|test-support)\.ts$/.test(name);
   const errors = violations(program, selected);
   for (const file of program.getSourceFiles())
     if (selected(file.fileName) && file.fileName.includes('/application/'))

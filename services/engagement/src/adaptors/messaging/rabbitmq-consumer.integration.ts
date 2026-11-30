@@ -2,11 +2,80 @@ import { LoyaltyDomainEvent, LoyaltySubscription } from '../generated/message-na
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { getEventListeners } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 import { brokerConnection } from './rabbitmq-connection.js';
 import { consume } from './rabbitmq-consumer.js';
+import { consumeQueue } from './rabbitmq-deliveries.js';
 import { confirmed } from './rabbitmq-publisher.js';
 import { encode } from './event-codec.js';
+
+void test(
+  'failed RabbitMQ queue setup releases the previous abort listener',
+  { timeout: 5000 },
+  async (t) => {
+    const controller = new AbortController();
+    await new Promise<void>((resolve) => {
+      let failures = 0;
+      const worker = consumeQueue(
+        process.env.BROKER_ADMIN_URL!,
+        'ref.unregistered-fixture.' + randomUUID(),
+        controller.signal,
+        (stage) => {
+          if (stage === 'reconnect' && ++failures === 2) resolve();
+        },
+        async () => assert.fail('The unregistered queue should have no deliveries'),
+      );
+      t.after(async () => {
+        controller.abort();
+        await worker;
+      });
+    });
+    // The active connection and retry delay each listen for shutdown.
+    assert.equal(getEventListeners(controller.signal, 'abort').length, 2);
+  },
+);
+
+void test('RabbitMQ deliveries recover from a channel-only close', { timeout: 10000 }, async (t) => {
+  const url = process.env.BROKER_ADMIN_URL!;
+  const publisher = await brokerConnection(url);
+  const controller = new AbortController();
+  let worker: Promise<void> | undefined;
+  t.after(async () => {
+    controller.abort();
+    try {
+      await worker;
+    } finally {
+      await publisher.close();
+    }
+  });
+
+  const sender = await publisher.createConfirmChannel();
+  const queue = 'ref.channel-recovery-fixture.' + randomUUID();
+  await sender.assertQueue(queue, { durable: false, expires: 60_000 });
+  await confirmed(sender, '', queue, Buffer.from('first'), {});
+
+  const received: string[] = [];
+  await new Promise<void>((resolve, reject) => {
+    worker = consumeQueue(
+      url,
+      queue,
+      controller.signal,
+      (_stage, error) => reject(error instanceof Error ? error : new Error(String(error))),
+      async (message, channel) => {
+        received.push(message.content.toString());
+        channel.ack(message);
+        if (received.length === 1) {
+          await channel.close();
+          await confirmed(sender, '', queue, Buffer.from('second'), {});
+        } else {
+          resolve();
+        }
+      },
+    );
+  });
+  assert.deepEqual(received, ['first', 'second']);
+});
 
 for (const { counter, malformed } of [
   { counter: 2147483647, malformed: true },

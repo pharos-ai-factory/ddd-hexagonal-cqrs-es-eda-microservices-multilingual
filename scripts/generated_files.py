@@ -5,10 +5,20 @@ import re
 
 # Package managers and Next.js require these conventional filenames.
 STANDARD_NAMES = {"pnpm-lock.yaml", "services/operations/uv.lock", "services/web/next-env.d.ts"}
-HEADER = re.compile(
-    r"^(?://|#|/\*+|\*)\s*(?:(?:Code )?[Gg]enerated (?:by|from)\b|[^\n]*DO NOT EDIT)",
-    re.MULTILINE,
-)
+COMMENT = re.compile(r"^(?://|#|/\*+|\*)")
+GENERATED_HEADER = re.compile(r"^(?:Code )?[Gg]enerated (?:by|from)\b")
+
+
+def has_generated_header(source):
+    if source.startswith('"""Generated plain published'):
+        return True
+    for line in source.splitlines()[:5]:
+        prefix = COMMENT.match(line)
+        if prefix:
+            text = line[prefix.end() :].lstrip()
+            if GENERATED_HEADER.match(text) or "DO NOT EDIT" in text:
+                return True
+    return False
 
 
 def clear_location(path):
@@ -18,8 +28,7 @@ def clear_location(path):
 
 def violation(path, source, classified=False):
     """Check classified outputs and recognise generated headers outside the inventory."""
-    header = "\n".join(source.splitlines()[:5])
-    generated = classified or HEADER.search(header) or header.startswith('"""Generated plain published')
+    generated = classified or has_generated_header(source)
     if (
         generated
         and "generated" in Path(path).parts[:-1]

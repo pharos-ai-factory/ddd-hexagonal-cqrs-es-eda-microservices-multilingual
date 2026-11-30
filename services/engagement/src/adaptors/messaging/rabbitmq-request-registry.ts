@@ -1,6 +1,6 @@
 import { toOutcome } from './generated/response-payloads.js';
 import { replyType, decodeRequest, type Request } from './request-envelope.js';
-import { brokerConnection } from './rabbitmq-connection.js';
+import { consumeQueue } from './rabbitmq-deliveries.js';
 
 import { replyRoute } from './reply-address.js';
 
@@ -9,8 +9,6 @@ import { confirmed } from './rabbitmq-publisher.js';
 import { failure } from '../diagnostics.js';
 
 import { currentReply, type ReplyIntent } from '../persistence/command-reply-outbox.js';
-
-import { pause } from '../../foundation/abortable-delay.js';
 
 import { COMMAND_NAMES, QUERY_NAMES, type CommandName, type QueryName } from '../generated/request-names.js';
 
@@ -79,122 +77,90 @@ export class RabbitMQRequestRegistry {
     await Promise.all([this.runKind(url, signal, 'command'), this.runKind(url, signal, 'query')]);
   }
   private async runKind(url: string, signal: AbortSignal, kind: 'command' | 'query') {
-    const inFlight = new Set<Promise<void>>();
     const queue = 'ref.' + this.owner + (kind === 'command' ? '.commands' : '.queries');
-    while (!signal.aborted) {
-      let connection: Awaited<ReturnType<typeof brokerConnection>> | undefined;
-      try {
-        connection = await brokerConnection(url);
-        const current = connection;
-        const channel = await current.createConfirmChannel();
-        current.on('error', (error) => failure(this.owner, 'requests.connection', error));
-        channel.on('error', (error) => failure(this.owner, 'requests.channel', error));
-        const closed = new Promise<void>((resolve) => current.once('close', resolve));
-        const abort = () => {
-          void current.close().catch(() => {});
-        };
-        signal.addEventListener('abort', abort, { once: true });
-        if (signal.aborted) {
-          abort();
+    const workerNames = {
+      connection: 'requests.connection',
+      channel: 'requests.channel',
+      delivery: 'requests.reply',
+      reconnect: 'requests.reconnect',
+    };
+    await consumeQueue(
+      url,
+      queue,
+      signal,
+      (stage, error) => failure(this.owner, workerNames[stage], error),
+      async (message, channel) => {
+        let request: Request;
+        let route: string;
+        try {
+          const properties = message.properties;
+          if (
+            properties.contentType !== 'application/x-protobuf' ||
+            properties.deliveryMode !== 2 ||
+            properties.type !== kind ||
+            properties.appId !== 'api' ||
+            properties.messageId !== properties.correlationId ||
+            message.fields.routingKey !== 'request.' + this.owner + '.' + kind
+          )
+            throw new Error('Invalid request properties');
+          route = replyRoute(this.owner, properties.replyTo);
+          request = decodeRequest(message.content, this.owner);
+          if (
+            request.kind !== kind ||
+            request.id !== properties.messageId ||
+            !this.handlers.has(request.name)
+          )
+            throw new Error('Invalid request identity or owner');
+        } catch (error) {
+          await confirmed(
+            channel,
+            'ref.' + this.owner + '.delivery',
+            queue + '.dead',
+            message.content,
+            message.properties,
+          );
+          failure(this.owner, 'requests.validate', error, undefined, undefined, true);
+          channel.ack(message);
           return;
         }
-        await channel.prefetch(1);
-        await channel.consume(
-          queue,
-          (message) => {
-            if (!message) {
-              void current.close().catch(() => {});
-              return;
-            }
-            const work = (async () => {
-              let request: Request;
-              let route: string;
-              try {
-                const properties = message.properties;
-                if (
-                  properties.contentType !== 'application/x-protobuf' ||
-                  properties.deliveryMode !== 2 ||
-                  properties.type !== kind ||
-                  properties.appId !== 'api' ||
-                  properties.messageId !== properties.correlationId ||
-                  message.fields.routingKey !== 'request.' + this.owner + '.' + kind
+        const intent: ReplyIntent = {
+          id: request.id,
+          route: route === 'reply.' + this.owner ? '' : route,
+          committed: false,
+          encode: (outcome) => {
+            const result = toOutcome(outcome);
+            const type = replyType(this.owner);
+            return Buffer.from(
+              type
+                .encode(
+                  type.fromObject({
+                    contractVersion: 1,
+                    requestId: request.id,
+                    context: this.owner,
+                    outcome: result,
+                  }),
                 )
-                  throw new Error('Invalid request properties');
-                route = replyRoute(this.owner, properties.replyTo);
-                request = decodeRequest(message.content, this.owner);
-                if (
-                  request.kind !== kind ||
-                  request.id !== properties.messageId ||
-                  !this.handlers.has(request.name)
-                )
-                  throw new Error('Invalid request identity or owner');
-              } catch (error) {
-                await confirmed(
-                  channel,
-                  'ref.' + this.owner + '.delivery',
-                  queue + '.dead',
-                  message.content,
-                  message.properties,
-                );
-                failure(this.owner, 'requests.validate', error, undefined, undefined, true);
-                channel.ack(message);
-                return;
-              }
-              const intent: ReplyIntent = {
-                id: request.id,
-                route: route === 'reply.' + this.owner ? '' : route,
-                committed: false,
-                encode: (outcome) => {
-                  const result = toOutcome(outcome);
-                  const type = replyType(this.owner);
-                  return Buffer.from(
-                    type
-                      .encode(
-                        type.fromObject({
-                          contractVersion: 1,
-                          requestId: request.id,
-                          context: this.owner,
-                          outcome: result,
-                        }),
-                      )
-                      .finish(),
-                  );
-                },
-              };
-              const reply =
-                kind === 'command'
-                  ? await currentReply.run(intent, () => this.handle(request))
-                  : await this.handle(request);
-              if (intent.committed) {
-                channel.ack(message);
-                return;
-              }
-              await confirmed(channel, 'cafe.replies', route, reply, {
-                contentType: 'application/x-protobuf',
-                type: 'reply',
-                appId: this.owner,
-                messageId: request.id,
-                correlationId: request.id,
-              });
-              channel.ack(message);
-            })().catch((error) => {
-              failure(this.owner, 'requests.reply', error);
-              void current.close().catch(() => {});
-            });
-            inFlight.add(work);
-            void work.finally(() => inFlight.delete(work));
+                .finish(),
+            );
           },
-          { noAck: false },
-        );
-        await closed;
-        signal.removeEventListener('abort', abort);
-      } catch (error) {
-        failure(this.owner, 'requests.reconnect', error);
-        await pause(signal, 1000);
-      } finally {
-        await Promise.allSettled(inFlight);
-        await connection?.close().catch(() => {});
-      }
-    }
+        };
+        const reply =
+          kind === 'command'
+            ? await currentReply.run(intent, () => this.handle(request))
+            : await this.handle(request);
+        if (intent.committed) {
+          channel.ack(message);
+          return;
+        }
+        await confirmed(channel, 'cafe.replies', route, reply, {
+          contentType: 'application/x-protobuf',
+          type: 'reply',
+          appId: this.owner,
+          messageId: request.id,
+          correlationId: request.id,
+        });
+        channel.ack(message);
+      },
+    );
   }
 }

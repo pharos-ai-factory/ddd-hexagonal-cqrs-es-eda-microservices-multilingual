@@ -81,7 +81,7 @@ export function inspectFeature(source, uri) {
       `${uri}: examples/rules must not add execution filters`,
     );
     assert.ok(
-      pickle.steps.every((step) => !/<[^>]+>/.test(step.text)),
+      pickle.steps.every((step) => !/<[^<>]+>/.test(step.text)),
       `${uri}: unresolved example parameter`,
     );
   }
