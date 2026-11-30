@@ -3,8 +3,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from go_coverage import merge_profiles
+import go_coverage
+from go_coverage import combine_module, merge_profiles
 
 
 class GoCoverageProfileTests(unittest.TestCase):
@@ -14,12 +16,19 @@ class GoCoverageProfileTests(unittest.TestCase):
             unit = directory / "unit.out"
             integration = directory / "integration.out"
             output = directory / "combined.out"
-            unit.write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 1\nowner/sample.go:10.1,11.3 1 0\n")
-            integration.write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 2\nowner/other.go:1.3,3.4 2 1\n")
+            unit.write_text(
+                "mode: atomic\nowner/sample.go:5.1,6.3 1 1\nowner/sample.go:5.1,6.3 1 2\n"
+                "owner/sample.go:10.1,11.3 1 0\nowner/unit_darwin.go:1.1,2.3 1 1\n"
+            )
+            integration.write_text(
+                "mode: atomic\nowner/sample.go:10.1,11.3 1 0\nowner/sample.go:5.1,6.3 1 2\n"
+                "owner/other_linux.go:1.3,3.4 2 1\n"
+            )
             merge_profiles([unit, integration], output)
             self.assertEqual(
                 output.read_text(),
-                "mode: atomic\nowner/other.go:1.3,3.4 2 1\nowner/sample.go:5.1,6.3 1 3\nowner/sample.go:10.1,11.3 1 0\n",
+                "mode: atomic\nowner/other_linux.go:1.3,3.4 2 1\nowner/sample.go:5.1,6.3 1 5\n"
+                "owner/sample.go:10.1,11.3 1 0\nowner/unit_darwin.go:1.1,2.3 1 1\n",
             )
 
     def test_rejects_incompatible_profiles(self):
@@ -39,3 +48,80 @@ class GoCoverageProfileTests(unittest.TestCase):
                     source.write_text(contents)
                     with self.assertRaisesRegex(ValueError, error):
                         merge_profiles([source], output)
+
+    def test_shared_source_requires_identical_block_spans(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            unit = directory / "unit.out"
+            live = directory / "live.out"
+            output = directory / "combined.out"
+            unit.write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 1\nowner/sample.go:10.1,11.3 1 0\n")
+            for spans in (
+                "",
+                "owner/sample.go:10.1,11.4 1 1\n",
+                "owner/sample.go:10.1,11.3 1 1\nowner/sample.go:20.1,21.1 1 1\n",
+            ):
+                with self.subTest(spans=spans):
+                    live.write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 5\n" + spans)
+                    with self.assertRaisesRegex(ValueError, r"block spans differ for owner/sample\.go"):
+                        merge_profiles([unit, live], output)
+                    self.assertFalse(output.exists())
+
+
+class GoLiveWorkloadTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.raw = self.root / "raw"
+        self.unit = self.root / "unit"
+        self.staging = self.root / "staging"
+        for directory in (self.raw, self.unit, self.staging):
+            directory.mkdir()
+        self.enterContext(patch.object(go_coverage, "ROOT", self.root))
+
+    def test_all_live_workloads_are_passed_to_one_covdata_command_per_module(self):
+        for module, workloads in (
+            ("api", ("api-live", "realtime-gateway-live")),
+            ("storefront", ("storefront-live", "topology-live")),
+        ):
+            with self.subTest(module=module):
+                for workload in workloads:
+                    raw = self.raw / workload
+                    raw.mkdir()
+                    (raw / f"covmeta.{workload}").touch()
+                    (raw / f"covcounters.{workload}.1.100").touch()
+                (self.unit / f"{module}.out").write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 1\n")
+                (self.raw / f"{module}-native.out").write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 2\n")
+                live = self.staging / f"{module}-live.out"
+                live.write_text("mode: atomic\nowner/sample.go:5.1,6.3 1 3\n")
+                with patch.object(go_coverage.subprocess, "run") as run:
+                    combine_module(module, self.unit, self.raw, self.staging)
+                run.assert_called_once()
+                self.assertEqual(
+                    run.call_args.args[0][2:],
+                    [
+                        "tool",
+                        "covdata",
+                        "textfmt",
+                        "-i=" + ",".join(f"../../raw/{workload}" for workload in workloads),
+                        f"-o=../../staging/{module}-live.out",
+                    ],
+                )
+                self.assertEqual(run.call_args.kwargs["env"]["CAFE_GO_PROJECT"], f"services/{module}")
+                self.assertEqual(
+                    (self.staging / f"{module}.out").read_text(), "mode: atomic\nowner/sample.go:5.1,6.3 1 6\n"
+                )
+
+    def test_each_workload_requires_metadata_for_its_own_counters(self):
+        api = self.raw / "api-live"
+        api.mkdir()
+        (api / "covmeta.api").touch()
+        (api / "covcounters.api.1.100").touch()
+        gateway = self.raw / "realtime-gateway-live"
+        gateway.mkdir()
+        with patch.object(go_coverage.subprocess, "run") as run:
+            for filename in ("covmeta.gateway", "covcounters.api.1.100"):
+                with self.subTest(filename=filename):
+                    (gateway / filename).touch()
+                    with self.assertRaisesRegex(ValueError, "No matching live Go coverage.*realtime-gateway-live"):
+                        combine_module("api", self.unit, self.raw, self.staging)
+            run.assert_not_called()
