@@ -41,18 +41,13 @@ jobs:
           npm install --global --ignore-scripts pnpm@10.34.5
           pnpm install --frozen-lockfile
 
-      - name: Collect Go coverage
-        run: |
-          mkdir -p .local/sonar
-          (cd services/api && go test -covermode=atomic -coverpkg=./... -coverprofile=../../.local/sonar/api.out ./...)
-          (cd services/storefront && go test -covermode=atomic -coverpkg=./... -coverprofile=../../.local/sonar/storefront.out ./...)
-
       - name: Collect Python coverage
         env:
           COVERAGE_FILE: .local/sonar/.coverage
           PYTHONPATH: ${{ github.workspace }}/services/operations/src
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/sonar-operations-venv
         run: |
+          mkdir -p .local/sonar
           uv sync --project services/operations --locked --no-default-groups \
             --group dev --group coverage --group coverage-compiler --no-install-project --no-build
           python="$UV_PROJECT_ENVIRONMENT/bin/python"

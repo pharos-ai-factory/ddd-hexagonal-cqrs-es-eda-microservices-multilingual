@@ -116,12 +116,18 @@ from the native test suites, disposable integration processes and Chromium
 browser journeys. Its integration runner uses a fresh project and a
 [Compose override](devops/integration-coverage.yaml) to collect Go counters,
 Python branch coverage and Node coverage from real service processes.
-The browser coverage build supplies source maps for Web.
+The browser coverage build exports Web source maps separately from Nginx.
 
 The runner stops the applications to flush their coverage, combines the
 profiles and removes the disposable project. The workflow transfers the
 source-level reports to the scan job. Only that job can request a SonarQube
 token.
+
+For local collection, follow the coverage job's commands to create the
+Python and TypeScript unit profiles. Run the integration collector with
+the same locked Operations interpreter used for the Python unit profile.
+The collector creates fresh Go unit profiles alongside the integration data
+using the same Go toolchain as the service images.
 
 The RabbitMQ transport check verifies the TLS-only listener, checks rejection
 of a wrong identity or missing trust root, and observes TLS connections from the

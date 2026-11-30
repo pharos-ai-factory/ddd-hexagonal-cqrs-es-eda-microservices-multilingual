@@ -108,19 +108,23 @@ def execute(env_file, keep=False):
         engagement_test = ["pnpm", "--filter", "@cafe/engagement", "exec", "tsx", "--test", *engagement_cases]
         if coverage is not None:
             engagement_test = [
+                "pnpm",
+                "--filter",
+                "@cafe/engagement",
+                "exec",
                 "node",
                 "--enable-source-maps",
                 "--import",
                 "tsx",
                 "--test",
                 "--experimental-test-coverage",
-                "--test-coverage-include=services/engagement/src/**/*.ts",
+                "--test-coverage-include=src/**/*.ts",
                 "--test-coverage-exclude=**/*.integration.ts",
                 "--test-reporter=spec",
                 "--test-reporter-destination=stdout",
                 "--test-reporter=lcov",
                 "--test-reporter-destination=" + str(coverage / "engagement-native.lcov"),
-                *("services/engagement/" + case for case in engagement_cases),
+                *engagement_cases,
             ]
         check("TypeScript PostgreSQL/RabbitMQ", engagement_test, environment)
         # Component fixtures deliberately contain partial roots. The journey
@@ -240,6 +244,25 @@ def execute(env_file, keep=False):
             live,
         )
         check("Workflow diagnostics", [sys.executable, "tests/infrastructure/diagnostics.py"], live)
+        if coverage is not None:
+            subprocess.run(
+                [
+                    "docker",
+                    "buildx",
+                    "build",
+                    "--build-arg",
+                    "CAFE_WEB_COVERAGE=1",
+                    "--target",
+                    "browser-coverage-maps",
+                    "--output",
+                    "type=local,dest=" + str(coverage / "browser-maps"),
+                    "-f",
+                    "services/web/Dockerfile",
+                    ".",
+                ],
+                cwd=ROOT,
+                check=True,
+            )
         check("Browser recovery", [sys.executable, "scripts/browser.py"], live)
         check("Valkey permissions", [sys.executable, "tests/infrastructure/valkey_permissions.py"], live)
         check("Session revocation", [sys.executable, "tests/infrastructure/session_revocation.py"], live)

@@ -55,6 +55,10 @@ class IntegrationCoverageTests(unittest.TestCase):
             patch.object(coverage, "collect_reports") as collect,
         ):
             coverage.run()
+        self.assertEqual(len(run.call_args_list), 3)
+        for service, call in zip(("api", "storefront"), run.call_args_list[:2], strict=True):
+            self.assertIn(f"/unit/{service}.out", call.args[0][-2])
+            self.assertEqual(call.kwargs["env"]["CAFE_GO_PROJECT"], f"services/{service}")
         arguments = run.call_args.args[0]
         environment = run.call_args.kwargs["env"]
         workspace = Path(environment[coverage.COVERAGE_DIRECTORY])
@@ -63,6 +67,10 @@ class IntegrationCoverageTests(unittest.TestCase):
         self.assertEqual(
             environment["CAFE_BROWSER_COVERAGE_DIR"], str((workspace / "browser").relative_to(self.root))
         )
+        self.assertEqual(
+            environment["CAFE_BROWSER_COVERAGE_MAP_DIR"],
+            str((workspace / "browser-maps").relative_to(self.root)),
+        )
         collect.assert_called_once_with(workspace)
         self.assertFalse(workspace.exists())
 
@@ -70,19 +78,56 @@ class IntegrationCoverageTests(unittest.TestCase):
         with patch.object(coverage.subprocess, "run") as run:
             with self.assertRaisesRegex(RuntimeError, "operations-native"):
                 coverage.collect_reports(self.workspace)
+            (self.workspace / "reports").rmdir()
             for group in ("operations-native", "operations-live", "tooling"):
                 directory = self.workspace / group
                 directory.mkdir()
                 (directory / ".coverage.fixture").touch()
             (self.workspace / "browser").mkdir()
             (self.workspace / "browser/browser.lcov").write_text("browser report")
-            (self.workspace / "engagement-native.lcov").write_text("native report")
+            native = "TN:\nSF:src/exercised.ts\nDA:1,1\nend_of_record\n"
+            (self.workspace / "engagement-native.lcov").write_text(native)
+            (self.reports / ".coverage").write_text("Python unit data")
+            (self.reports / "typescript.lcov").write_text("TypeScript unit report")
+            stage = self.workspace / "reports"
+
+            def report(arguments, **options):
+                if "scripts/go_coverage.py" in arguments:
+                    (stage / "merged-go").mkdir()
+                    for service in ("api", "storefront"):
+                        (stage / f"merged-go/{service}.out").write_text("Go report")
+                elif "combine" in arguments:
+                    Path(options["env"]["COVERAGE_FILE"]).write_text("Combined Python data")
+                elif "xml" in arguments:
+                    (stage / "python.xml").write_text("Python report")
+
             run.reset_mock()
-            coverage.collect_reports(self.workspace)
+            run.side_effect = report
+            with self.assertRaisesRegex(RuntimeError, "engagement-live.lcov"):
+                coverage.collect_reports(self.workspace)
         _, combine, xml, node = (call.args[0] for call in run.call_args_list)
         self.assertIn("--rcfile=devops/operations.coveragerc", combine)
         self.assertIn("--append", combine)
-        self.assertIn(str(self.reports / "python.xml"), xml)
+        self.assertIn(str(stage / "python.xml"), xml)
         self.assertIn(str(self.workspace / "engagement-build"), node)
+        self.assertEqual((self.reports / ".coverage").read_text(), "Python unit data")
+        self.assertFalse((self.reports / "browser.lcov").exists())
+
+        (self.workspace / "engagement-native.lcov").write_text(native)
+        (stage / "browser.lcov").replace(self.workspace / "browser/browser.lcov")
+        # The second collector uses a fresh staging directory.
+        stage.rename(self.workspace / "failed-reports")
+        with patch.object(coverage.subprocess, "run") as run:
+
+            def complete_report(arguments, **options):
+                report(arguments, **options)
+                if "scripts/browser/engagement-coverage.ts" in arguments:
+                    (stage / "engagement-live.lcov").write_text("Engagement report")
+
+            run.side_effect = complete_report
+            coverage.collect_reports(self.workspace)
         self.assertEqual((self.reports / "browser.lcov").read_text(), "browser report")
-        self.assertEqual((self.reports / "engagement-native.lcov").read_text(), "native report")
+        self.assertEqual(
+            (self.reports / "engagement-native.lcov").read_text(),
+            native.replace("SF:src/", "SF:services/engagement/src/"),
+        )

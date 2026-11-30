@@ -8,6 +8,8 @@ RUN set --; \
     uv sync --frozen --no-default-groups --no-build --no-install-project "$@" && \
     useradd --uid 10001 --create-home reference
 COPY services/operations/src ./src
+COPY --chmod=0755 services/operations/start.sh /usr/local/bin/start-operations
 ENV PYTHONPATH=/app/src
 USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/start-operations"]
 CMD ["/app/.venv/bin/uvicorn", "operations.apps.service:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]
