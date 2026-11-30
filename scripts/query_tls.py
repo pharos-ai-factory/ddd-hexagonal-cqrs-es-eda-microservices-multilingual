@@ -112,7 +112,7 @@ def issue(directory):
 def reusable_credentials(target):
     """Check the entire credential set before making it available to Compose."""
     try:
-        values = json.loads(read_managed_file(target, private=True))
+        values = json.loads(read_managed_file(target))
     except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
         return None
     if (

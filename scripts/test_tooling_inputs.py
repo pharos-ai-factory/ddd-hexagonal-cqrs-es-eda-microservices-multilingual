@@ -3,10 +3,11 @@
 from contextlib import chdir, nullcontext, redirect_stderr
 from io import BytesIO, StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from browser import ROOT, playwright_arguments
+from browser import ROOT, main as run_browser, playwright_arguments
 from check import main as check_main
 from dev import compose
 from developer import watch
@@ -26,6 +27,33 @@ class ToolingInputsTest(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
             playwright_arguments(["--config", str(ROOT.parent / "playwright.config.ts")])
         self.assertEqual(error.exception.code, 2)
+
+    def test_browser_checks_managed_configuration_before_starting_docker(self):
+        with TemporaryDirectory() as temporary:
+            checkout = Path(temporary).resolve()
+            local = checkout / ".local"
+            local.mkdir()
+            directory = local / "directory.env"
+            directory.mkdir()
+            cases = (
+                (checkout / "external.env", ValueError),
+                (local / "missing.env", FileNotFoundError),
+                (directory, ValueError),
+            )
+            with (
+                patch("browser.ROOT", checkout),
+                patch("secret_files.DEVELOPMENT_CONFIG_DIR", local),
+                patch("sys.argv", ["browser.py"]),
+                patch("browser.subprocess.check_output") as docker,
+            ):
+                for path, error in cases:
+                    with (
+                        self.subTest(path=path),
+                        patch.dict("os.environ", {"CAFE_ENV_FILE": str(path)}),
+                        self.assertRaises(error),
+                    ):
+                        run_browser()
+            docker.assert_not_called()
 
     def test_development_commands_validate_selection_before_startup(self):
         with patch("dev.load") as load, patch("dev.up") as up:
@@ -50,6 +78,14 @@ class ToolingInputsTest(unittest.TestCase):
         self.assertIn(f"--env-file={selected}", args[0])
         self.assertEqual(kwargs["cwd"], ROOT)
         self.assertEqual(kwargs["env"], environment)
+
+    def test_compose_control_actions_reject_external_configuration(self):
+        with patch("dev.load") as read, patch("dev.subprocess.run") as execute:
+            for action in ("down", "stop", "logs"):
+                with self.subTest(action=action), self.assertRaisesRegex(ValueError, r"checkout's \.local"):
+                    compose(ROOT / "external.env", action)
+        read.assert_not_called()
+        execute.assert_not_called()
 
     def test_watch_keeps_config_relative_to_the_callers_directory(self):
         selected = ROOT / ".local/tooling-tests/local.env"

@@ -22,14 +22,14 @@ def broker_ca_file(env_file):
 
 def read_host_ca(path):
     try:
-        return read_managed_file(path, private=True)
+        return read_managed_file(path)
     except (FileNotFoundError, UnicodeError):
         return None
 
 
 def reusable_credentials(target, *, renew):
     try:
-        values = json.loads(read_managed_file(target, private=True))
+        values = json.loads(read_managed_file(target))
     except (FileNotFoundError, json.JSONDecodeError, UnicodeError):
         return None
     if (

@@ -85,31 +85,29 @@ def atomic_private_write(path, text):
                 pass
 
 
-def _read_regular_file(filename, *, private=False, directory=None):
-    kind = "a private regular file owned by the current user" if private else "a regular file"
+def _read_private_file(filename, *, directory=None):
+    message = "Configuration target must be a private regular file owned by the current user"
     try:
         descriptor = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     except OSError as error:
         if error.errno == errno.ELOOP:
-            raise ValueError(f"Configuration target must be {kind}") from None
+            raise ValueError(message) from None
         raise
     try:
         info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode) or (
-            private and (info.st_uid != os.geteuid() or info.st_mode & 0o077)
-        ):
-            raise ValueError(f"Configuration target must be {kind}")
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError(message)
         with open(descriptor, encoding="utf-8", closefd=False) as stream:
             return stream.read()
     finally:
         os.close(descriptor)
 
 
-def read_managed_file(path, *, private=False):
-    """Open configuration and development TLS files relative to the checkout."""
+def read_managed_file(path):
+    """Open a private configuration or TLS file relative to the checkout."""
     target = configuration_path(path)
     with _configuration_parent(target) as directory:
-        return _read_regular_file(target.name, private=private, directory=directory)
+        return _read_private_file(target.name, directory=directory)
 
 
 def read_configuration(path):
@@ -137,11 +135,7 @@ def resolve_files(values, directory):
             # an external file. Managed references keep the checkout-anchored read.
             target = _local_configuration_path(path)
             value = (
-                (
-                    read_managed_file(target, private=True)
-                    if target is not None
-                    else _read_regular_file(path, private=True)
-                )
+                (read_managed_file(target) if target is not None else _read_private_file(path))
                 .removesuffix("\n")
                 .removesuffix("\r")
             )

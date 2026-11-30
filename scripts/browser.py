@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from secret_files import configuration_path
+from secret_files import configuration_path, read_managed_file
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,8 +29,7 @@ def playwright_arguments(arguments):
 def main():
     arguments = playwright_arguments(sys.argv[1:])
     env_file = configuration_path(os.environ.get("CAFE_ENV_FILE", ROOT / ".local/dev.env"))
-    if env_file.is_symlink():
-        raise ValueError("Configuration target must be a regular file")
+    read_managed_file(env_file)
     env_path = env_file.relative_to(ROOT)
     security = json.loads(
         subprocess.check_output(["docker", "info", "--format", "{{json .SecurityOptions}}"], text=True)

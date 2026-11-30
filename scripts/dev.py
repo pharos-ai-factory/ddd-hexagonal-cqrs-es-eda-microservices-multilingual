@@ -22,6 +22,7 @@ from secret_files import (
     compose_environment,
     configuration_path,
     read_configuration,
+    read_managed_file,
     resolve_files,
 )
 from query_tls import compose_credentials
@@ -112,6 +113,8 @@ def compose(path, action, *args, **kwargs):
             )
         else:
             kwargs["env"] = compose_env(path)
+    else:
+        read_managed_file(path)
     return subprocess.run(
         [
             "docker",

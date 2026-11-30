@@ -9,10 +9,22 @@ already stored inside PostgreSQL or RabbitMQ.
 Development commands read and write env files beneath the current checkout's
 `.local/` directory. Pass an absolute path or a `--env-file` path relative to
 the current directory, for example `.local/another/dev.env` from the checkout
-root. Use real directories and regular files beneath `.local/`.
-If you previously kept a development env file elsewhere, copy it beneath
-`.local/` and adjust any relative `NAME_FILE` paths to the new location.
-Individual credential files can stay outside the checkout.
+root. A symlink leading to the checkout is supported. Use real directories
+beneath `.local/` and a regular env file owned by the current user with mode
+`0600`. Run `chmod 600` on an older env file before using it.
+
+Run logs and down from the checkout that owns the project configuration. To
+move an existing configuration, copy the env file and its companion
+`<env-file>.query-tls.json`, `<env-file>.broker-tls.json` and
+`<env-file>.broker-ca.pem` files into the destination checkout's `.local/`
+directory. Keep the filenames and use mode `0600`. Adjust any relative
+`NAME_FILE` paths. Individual credential files can stay outside the checkout.
+`pnpm dev:up` regenerates missing TLS credentials and recreates affected
+containers.
+
+Keep configuration and credential directories under your control. The launcher
+checks file ownership and Unix permission bits. On macOS, check inherited ACLs
+on these directories and remove entries that grant other users access.
 
 The development launcher reads the protected configuration and supplies secrets
 only to the Compose process. Compose secrets with `environment` sources mount
