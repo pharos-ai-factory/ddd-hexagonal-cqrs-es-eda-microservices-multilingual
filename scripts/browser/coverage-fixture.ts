@@ -18,9 +18,21 @@ export function isAppChunk(url: string): boolean {
   );
 }
 
+async function stopCoverage(page: Page): Promise<ScriptCoverage> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Browser coverage stop timed out')), 5_000);
+    });
+    return await Promise.race([page.coverage.stopJSCoverage(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const test = base.extend<Fixtures>({
   coverPage: [
-    async ({ page }, use, testInfo) => {
+    async ({ page, context }, use, testInfo) => {
       if (!process.env.CAFE_BROWSER_COVERAGE_DIR) {
         await use((page) => Promise.resolve(page));
         return;
@@ -38,18 +50,28 @@ export const test = base.extend<Fixtures>({
         await use(startCoverage);
       } finally {
         const coverage: ScriptCoverage = [];
+        let skipped = context.pages().filter((page) => !pages.includes(page)).length;
         for (const coveredPage of pages) {
-          if (coveredPage.isClosed()) continue;
-          const entries = await coveredPage.coverage.stopJSCoverage();
-          coverage.push(...entries.filter(({ url }) => isAppChunk(url)));
+          if (coveredPage.isClosed()) {
+            skipped++;
+            continue;
+          }
+          try {
+            const entries = await stopCoverage(coveredPage);
+            coverage.push(...entries.filter(({ url }) => isAppChunk(url)));
+          } catch (error) {
+            skipped++;
+            console.warn('Browser coverage could not stop on one page', error);
+          }
         }
+        if (skipped > 0) console.warn(`Browser coverage skipped ${skipped} page(s) in ${testInfo.title}`);
         await testInfo.attach(coverageAttachment, {
           body: JSON.stringify(coverage),
           contentType: 'application/json',
         });
       }
     },
-    { auto: true },
+    { auto: true, timeout: 30_000 },
   ],
   newCafePage: async ({ context, coverPage }, use) => {
     await use(async () => coverPage(await context.newPage()));
