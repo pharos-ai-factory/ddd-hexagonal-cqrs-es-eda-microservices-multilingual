@@ -37,6 +37,7 @@ Use a nearby implementation as the starting point:
 pnpm check                           # All static checks; no live services
 pnpm check operations                # Complete owning project and boundaries
 pnpm check --changed                 # Edited owners, including new/deleted files
+pnpm check:secrets                   # Betterleaks scan of committed Git history
 pnpm check:watch                      # Initial checks, then checks after edits
 pnpm test:focused storefront --context ordering
 pnpm test:focused operations --context preparation
@@ -52,6 +53,15 @@ Focused tests first run the owning service's static checks. Shared contracts or
 tooling edits select every service with `pnpm check --changed`. The watcher
 debounces changes and continues after failures, including edits made during a run.
 `dev:watch` runs the same watcher beside Compose and stops it on exit.
+
+Run `pnpm check:secrets --staged` to scan staged changes before committing.
+The GitHub verification workflow runs `pnpm check:secrets` on pull requests
+and pushes to `main`. With a full checkout, it scans all commits reachable from
+`HEAD`, including merge changes against their first parents. The pinned
+[Betterleaks](https://github.com/betterleaks/betterleaks/tree/v1.10.1) scanner
+redacts matching values and leaves live credential validation disabled. The
+[ignore file](../.betterleaksignore) lists individual historical findings from
+synthetic test fixtures by commit, path, rule and line.
 
 Compose Watch requires a version supporting `develop.watch` (Compose 2.22+).
 The overlay rebuilds affected services and preserves the ordinary ingress and

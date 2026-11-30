@@ -34,6 +34,8 @@ jobs:
         run: |
           npm install --global pnpm@10.34.5
           pnpm install --frozen-lockfile
+      - name: Scan Git history for secrets with Betterleaks
+        run: pnpm check:secrets
       - name: Verify static checks, all five applications and fast Gherkin scenarios
         run: pnpm verify
   infrastructure:
