@@ -2,6 +2,7 @@ package querygrpc
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"testing"
@@ -52,6 +53,9 @@ func TestQueryTransportKeepsOwnerResultAndFailsClosed(t *testing.T) {
 				if err := decode(&query); err != nil {
 					return nil, err
 				}
+				if query.GetId() == "cd064b73-b139-4db4-a104-d1763f5ee9e0" {
+					return nil, status.Error(codes.InvalidArgument, "owner validation detail")
+				}
 				return nil, status.Error(codes.NotFound, "missing drink")
 			}},
 		},
@@ -92,6 +96,16 @@ func TestQueryTransportKeepsOwnerResultAndFailsClosed(t *testing.T) {
 		t.Fatalf("failed to preserve owner rejection: reply=%v error=%v", result, err)
 	}
 
+	get.GetQuery().GetGetDrink().Id = "cd064b73-b139-4db4-a104-d1763f5ee9e0"
+	result, err = client.Call(ctx, get)
+	if err != nil || result.GetError().GetCode() != "invalid_request" || result.GetError().GetMessage() != "" {
+		t.Fatalf("failed to translate owner validation: reply=%v error=%v", result, err)
+	}
+	get.ContractVersion = 0
+	if result, err := client.Call(ctx, get); err == nil || result != nil || broker.calls != 0 {
+		t.Fatalf("invalid envelope escaped local validation: reply=%v error=%v broker calls=%d", result, err, broker.calls)
+	}
+
 	server.Stop()
 	if _, err := client.Call(ctx, list); err == nil || broker.calls != 0 {
 		t.Fatalf("enrolled read must fail on gRPC: broker calls=%d error=%v", broker.calls, err)
@@ -100,5 +114,19 @@ func TestQueryTransportKeepsOwnerResultAndFailsClosed(t *testing.T) {
 	_, _ = client.Call(ctx, &ordering.Request{Context: "ordering", Payload: &ordering.Request_Query{Query: &ordering.Query{}}})
 	if broker.calls != 2 {
 		t.Fatalf("the command and unenrolled read should use RabbitMQ, got %d calls", broker.calls)
+	}
+}
+
+func TestDialKeepsWorkloadIdentityConfigurationIndependent(t *testing.T) {
+	config := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: "shared defaults"}
+	for _, workload := range []string{"storefront", "operations"} {
+		connection, err := Dial("127.0.0.1:9090", workload, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = connection.Close() })
+		if config.ServerName != "shared defaults" || connection.Target() != "dns:///127.0.0.1:9090" {
+			t.Fatalf("dial for %s altered shared TLS or selected the wrong resolver", workload)
+		}
 	}
 }
