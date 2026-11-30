@@ -46,7 +46,9 @@ def merge_profiles(profiles, output):
         for source, spans in profile_layouts.items():
             prior_profile, prior_spans = source_layouts.setdefault(source, (profile, spans))
             if spans != prior_spans:
-                raise ValueError(f"Go coverage block spans differ for {source} in {prior_profile} and {profile}")
+                raise ValueError(
+                    f"Go coverage block spans differ for {source} in {prior_profile} and {profile}"
+                )
     with output.open("w", encoding="utf-8") as report:
         report.write(f"{MODE}\n")
         for (source, start_line, start_column, end_line, end_column), (statements, hits) in sorted(

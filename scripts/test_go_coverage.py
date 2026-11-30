@@ -108,7 +108,8 @@ class GoLiveWorkloadTests(unittest.TestCase):
                 )
                 self.assertEqual(run.call_args.kwargs["env"]["CAFE_GO_PROJECT"], f"services/{module}")
                 self.assertEqual(
-                    (self.staging / f"{module}.out").read_text(), "mode: atomic\nowner/sample.go:5.1,6.3 1 6\n"
+                    (self.staging / f"{module}.out").read_text(),
+                    "mode: atomic\nowner/sample.go:5.1,6.3 1 6\n",
                 )
 
     def test_each_workload_requires_metadata_for_its_own_counters(self):
@@ -122,6 +123,8 @@ class GoLiveWorkloadTests(unittest.TestCase):
             for filename in ("covmeta.gateway", "covcounters.api.1.100"):
                 with self.subTest(filename=filename):
                     (gateway / filename).touch()
-                    with self.assertRaisesRegex(ValueError, "No matching live Go coverage.*realtime-gateway-live"):
+                    with self.assertRaisesRegex(
+                        ValueError, "No matching live Go coverage.*realtime-gateway-live"
+                    ):
                         combine_module("api", self.unit, self.raw, self.staging)
             run.assert_not_called()
