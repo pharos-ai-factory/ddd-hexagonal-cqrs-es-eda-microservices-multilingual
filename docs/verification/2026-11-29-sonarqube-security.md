@@ -58,6 +58,19 @@ descriptors when conversion fails.
   by the revocation fixture. Both lanes passed on rerun.
 - The combined patch passed the SonarQube CLI secret scan.
 
+## Private query transport coverage, 30 November 2026
+
+Both Go test suites passed using the profiles consumed by SonarQube. The
+API tests check certificate trust and workload identity on the actual
+client connection path. Storefront tests verify client admission, input
+validation, and listener shutdown. The focused race checks and 100 runs of
+the Storefront mutual TLS case passed.
+
+All 71 tests in the Node coverage run passed. The Engagement tests exercise
+both generated owner registries over mutual TLS, request identity and
+response mapping, and draining active calls. An invalid TLS configuration
+closes both owner pools before starting broker workers.
+
 ## Main branch scanner workflow, 30 November 2026
 
 The [SonarQube workflow](../../.github/workflows/sonarqube.yaml) scans pushes to

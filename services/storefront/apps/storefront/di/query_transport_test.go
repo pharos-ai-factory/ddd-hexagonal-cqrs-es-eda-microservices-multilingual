@@ -9,7 +9,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
-	"net"
 	"os"
 	"strings"
 	"testing"
@@ -57,48 +56,49 @@ func TestQueryTransportAdmitsOnlyTheEnrolledMutualTLSIdentity(t *testing.T) {
 	t.Setenv("QUERY_GRPC_CERT", string(serverPEM))
 	t.Setenv("QUERY_GRPC_KEY", string(serverKey))
 
-	reserved, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := reserved.Addr().String()
-	if err := reserved.Close(); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("QUERY_GRPC_LISTEN_ADDR", address)
 	service := &support.StorefrontRuntime{}
 	registry := menuRequestsProvider(nil, nil, nil, q.GetDrinkQueryHandler{ReadRepository: &queryReader{}}, q.ListDrinksQueryHandler{}, q.GetEditionQueryHandler{}, q.ListEditionsQueryHandler{})
-	if err := configureQueryTransport(service, registry, orderingRequests{RabbitMQRequestRegistry: requests.New("ordering")}); err != nil {
-		t.Fatal(err)
-	}
-	stop, err := service.ListenQueries()
-	if err != nil {
-		t.Fatal(err)
-	}
+	ordering := orderingRequests{RabbitMQRequestRegistry: requests.New("ordering")}
+	address, stop := testsupport.ListenOnLoopback(t, func(address string) (func(), error) {
+		t.Setenv("QUERY_GRPC_LISTEN_ADDR", address)
+		if err := configureQueryTransport(service, registry, ordering); err != nil {
+			return nil, err
+		}
+		return service.ListenQueries()
+	})
 	t.Cleanup(stop)
 
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(caPEM) {
 		t.Fatal("could not load the fixture CA")
 	}
+	untrustedCA, untrustedSigner, _ := queryAuthority(t)
 	for _, test := range []struct {
-		name   string
-		serial int64
-		code   codes.Code
+		name      string
+		identity  string
+		serial    int64
+		usage     x509.ExtKeyUsage
+		authority *x509.Certificate
+		signer    ed25519.PrivateKey
+		wantAlert string
 	}{
-		{"cafe-api", 3, codes.OK},
-		{"other-workload", 4, codes.Unavailable},
-		{"no-client-certificate", 0, codes.Unavailable},
+		{"enrolled client", "cafe-api", 3, x509.ExtKeyUsageClientAuth, ca, signer, ""},
+		{"other workload", "other-workload", 4, x509.ExtKeyUsageClientAuth, ca, signer, "tls: bad certificate"},
+		{"untrusted issuer", "cafe-api", 5, x509.ExtKeyUsageClientAuth, untrustedCA, untrustedSigner, "tls: unknown certificate authority"},
+		{"server-only usage", "cafe-api", 6, x509.ExtKeyUsageServerAuth, ca, signer, "tls: bad certificate"},
+		{"no client certificate", "", 0, 0, nil, nil, "tls: handshake failure"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			config := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "storefront"}
-			if test.serial != 0 {
-				cert, key := queryCertificate(t, test.serial, test.name, x509.ExtKeyUsageClientAuth, ca, signer)
+			// TLS 1.2 reports the server's client-certificate decision before the RPC preface is written.
+			config := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "storefront"}
+			if test.authority != nil {
+				cert, key := queryCertificate(t, test.serial, test.identity, test.usage, test.authority, test.signer)
 				identity, err := tls.X509KeyPair(cert, key)
 				if err != nil {
 					t.Fatal(err)
 				}
-				config.Certificates = []tls.Certificate{identity}
+				// Present the fixture even when its CA is absent from the server's acceptable issuer list.
+				config.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &identity, nil }
 			}
 			connection, err := grpc.NewClient("passthrough:///"+address, grpc.WithTransportCredentials(credentials.NewTLS(config)))
 			if err != nil {
@@ -110,11 +110,15 @@ func TestQueryTransportAdmitsOnlyTheEnrolledMutualTLSIdentity(t *testing.T) {
 			ctx = metadata.AppendToOutgoingContext(ctx, "x-request-id", "dcb0788c-e6bc-4d6e-86d4-fa4852c38aa1")
 			result := new(menu.LoadedDrink)
 			err = connection.Invoke(ctx, "/cafe.menu.queries.v1.MenuQueries/GetDrink", &menu.GetDrink{Id: testsupport.Drink}, result)
-			if status.Code(err) != test.code {
-				t.Fatalf("query status = %v, want %v", err, test.code)
+			if test.wantAlert != "" {
+				message := status.Convert(err).Message()
+				if status.Code(err) != codes.Unavailable || !strings.Contains(message, "authentication handshake failed") || !strings.Contains(message, test.wantAlert) {
+					t.Fatalf("expected TLS client rejection %q, got %v", test.wantAlert, err)
+				}
+				return
 			}
-			if test.code == codes.OK && (!result.GetExists() || result.GetVersion() != 7) {
-				t.Fatalf("authenticated query returned %v", result)
+			if err != nil || !result.GetExists() || result.GetVersion() != 7 {
+				t.Fatalf("authenticated query returned %v, %v", result, err)
 			}
 		})
 	}

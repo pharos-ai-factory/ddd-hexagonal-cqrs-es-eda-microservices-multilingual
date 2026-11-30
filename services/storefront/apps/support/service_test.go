@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync/atomic"
 	"testing"
 )
 
@@ -24,6 +25,7 @@ func TestRunDoesNotStartWorkersWhenPrivateQueryListenerFails(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	listenErr := errors.New("query listener unavailable")
+	var workerStarts atomic.Int32
 	service := &StorefrontRuntime{
 		Context: ctx,
 		cancel:  cancel,
@@ -31,11 +33,12 @@ func TestRunDoesNotStartWorkersWhenPrivateQueryListenerFails(t *testing.T) {
 			return nil, listenErr
 		},
 		RequestWorkers: map[string]func(context.Context, string){"menu": func(context.Context, string) {
-			t.Error("request worker started after query listener failed")
+			workerStarts.Add(1)
 		}},
 	}
-	if err := service.Run(); !errors.Is(err, listenErr) || ctx.Err() == nil {
-		t.Fatalf("run returned %v, context error %v", err, ctx.Err())
+	// Run joins every worker it starts before returning.
+	if err := service.Run(); !errors.Is(err, listenErr) || ctx.Err() == nil || workerStarts.Load() != 0 {
+		t.Fatalf("run returned %v, context error %v, workers started %d", err, ctx.Err(), workerStarts.Load())
 	}
 }
 
@@ -43,19 +46,20 @@ func TestRunDrainsPrivateQueryListenerWhenLaterStartupFails(t *testing.T) {
 	setQueryLifecycleEnvironment(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	closed := false
+	var closed atomic.Bool
+	var workerStarts atomic.Int32
 	service := &StorefrontRuntime{
 		Context: ctx,
 		cancel:  cancel,
 		ListenQueries: func() (func(), error) {
-			return func() { closed = true }, nil
+			return func() { closed.Store(true) }, nil
 		},
 		RequestWorkers: map[string]func(context.Context, string){"menu": func(context.Context, string) {
-			t.Error("request worker started without an owning database")
+			workerStarts.Add(1)
 		}},
 	}
-	if err := service.Run(); err == nil || err.Error() != "request worker bound outside its owner" || !closed || ctx.Err() == nil {
-		t.Fatalf("run returned %v, listener closed %t, context error %v", err, closed, ctx.Err())
+	if err := service.Run(); err == nil || err.Error() != "request worker bound outside its owner" || !closed.Load() || ctx.Err() == nil || workerStarts.Load() != 0 {
+		t.Fatalf("run returned %v, listener closed %t, context error %v, workers started %d", err, closed.Load(), ctx.Err(), workerStarts.Load())
 	}
 }
 

@@ -117,15 +117,15 @@ func TestQueryTransportKeepsOwnerResultAndFailsClosed(t *testing.T) {
 	}
 }
 
-func TestDialKeepsWorkloadIdentityConfigurationIndependent(t *testing.T) {
-	config := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: "shared defaults"}
+func TestDialLeavesSharedTLSConfigurationUnchanged(t *testing.T) {
+	config := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: "shared.example.test"}
 	for _, workload := range []string{"storefront", "operations"} {
 		connection, err := Dial("127.0.0.1:9090", workload, config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = connection.Close() })
-		if config.ServerName != "shared defaults" || connection.Target() != "dns:///127.0.0.1:9090" {
+		if config.ServerName != "shared.example.test" || connection.Target() != "dns:///127.0.0.1:9090" {
 			t.Fatalf("dial for %s altered shared TLS or selected the wrong resolver", workload)
 		}
 	}
