@@ -55,7 +55,7 @@ const pem = JSON.parse(
       ].join('\n'),
       scripts,
     ],
-    { encoding: 'utf8', timeout: 15_000 },
+    { encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL' },
   ),
 ) as Record<string, string>;
 const ca = Buffer.from(pem.QUERY_GRPC_CA!);

@@ -60,7 +60,13 @@ if (process.argv[2] === probe) {
       for (const name of Object.keys(settings)) delete env[name + '_FILE'];
       execFileSync(
         process.execPath,
-        ['--enable-source-maps', '--import', 'tsx', fileURLToPath(import.meta.url), probe],
+        [
+          '--enable-source-maps',
+          '--import',
+          import.meta.resolve('tsx'),
+          fileURLToPath(import.meta.url),
+          probe,
+        ],
         { env, timeout: 10_000, killSignal: 'SIGKILL' },
       );
     },
