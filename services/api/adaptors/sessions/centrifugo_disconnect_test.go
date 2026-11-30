@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -25,16 +26,20 @@ func TestDisconnectCompletesOnlyAfterGatewayAcceptance(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			type request struct {
-				method, path, key, mode, content, actor string
-				err                                     error
+				method, path, key, mode, content string
+				body                             map[string]string
+				err                              error
 			}
 			received := make(chan request, 1)
 			var calls atomic.Int32
 			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if calls.Add(1) == 1 {
-					var body struct{ User string }
-					err := json.NewDecoder(r.Body).Decode(&body)
-					received <- request{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body.User, err}
+					var body map[string]string
+					payload, err := io.ReadAll(r.Body)
+					if err == nil {
+						err = json.Unmarshal(payload, &body)
+					}
+					received <- request{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body, err}
 				}
 				w.WriteHeader(test.status)
 				_, _ = w.Write([]byte(test.response))
@@ -52,7 +57,8 @@ func TestDisconnectCompletesOnlyAfterGatewayAcceptance(t *testing.T) {
 			select {
 			case got := <-received:
 				if got.err != nil || got.method != http.MethodPost || got.path != "/api/disconnect" ||
-					got.key != "fixture-session-authority" || got.mode != "transport" || got.content != "application/json" || got.actor != actor {
+					got.key != "fixture-session-authority" || got.mode != "transport" || got.content != "application/json" ||
+					len(got.body) != 1 || got.body["user"] != actor {
 					t.Fatalf("gateway received an unexpected disconnect: %+v", got)
 				}
 			default:

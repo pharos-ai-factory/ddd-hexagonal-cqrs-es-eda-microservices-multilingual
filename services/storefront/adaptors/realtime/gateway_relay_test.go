@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -15,7 +16,7 @@ import (
 func TestPublishRealtimePreservesCommittedBytesAndGatewayOutcome(t *testing.T) {
 	const publicationID = "11111111-1111-4111-8111-111111111111"
 	// The gateway derives the delivery channel from the publisher authority and encoded envelope.
-	dispatch := postgres.RealtimeDispatch{ID: publicationID, Channel: "cafe:menu", Body: []byte{0, 1, 255}}
+	dispatch := postgres.RealtimeDispatch{ID: publicationID, Channel: "cafe:menu", Body: []byte{0, 1, 255, 254}}
 	for _, test := range []struct {
 		name     string
 		status   int
@@ -38,7 +39,10 @@ func TestPublishRealtimePreservesCommittedBytesAndGatewayOutcome(t *testing.T) {
 			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if calls.Add(1) == 1 {
 					var body map[string]string
-					err := json.NewDecoder(r.Body).Decode(&body)
+					payload, err := io.ReadAll(r.Body)
+					if err == nil {
+						err = json.Unmarshal(payload, &body)
+					}
 					received <- request{r.Method, r.URL.Path, r.Header.Get("X-API-Key"), r.Header.Get("X-Centrifugo-Error-Mode"), r.Header.Get("Content-Type"), body, err}
 				}
 				w.WriteHeader(test.status)
@@ -57,7 +61,7 @@ func TestPublishRealtimePreservesCommittedBytesAndGatewayOutcome(t *testing.T) {
 			case got := <-received:
 				if got.err != nil || got.method != http.MethodPost || got.path != "/api/publish" ||
 					got.key != "fixture-publisher" || got.mode != "transport" || got.content != "application/json" ||
-					len(got.body) != 2 || got.body["idempotency_key"] != publicationID || got.body["b64data"] != "AAH/" {
+					len(got.body) != 2 || got.body["idempotency_key"] != publicationID || got.body["b64data"] != "AAH//g==" {
 					t.Fatalf("gateway received an unexpected publication: %+v", got)
 				}
 			default:
