@@ -85,7 +85,10 @@ function paginatedBinding<Result extends Reply, Failure>(
       renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Results)));
     assert.equal(render(), '<output>2</output>');
     assert.ok(update);
-    update(params, () => first.data);
+    update(params, (previous) => {
+      assert.deepEqual(previous, complete.data);
+      return first.data;
+    });
     assert.equal(render(), '<output>1</output>');
     assert.deepEqual(client.getQueryData(sibling.queryKey), complete.data);
   };
@@ -162,3 +165,87 @@ void test('generated paginated hooks advance the cursor and isolate cache update
     });
   }
 });
+
+void test('a failed next page preserves the first page and retries with the same cursor', async (t) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  t.after(() => client.clear());
+  const options = api.getListDrinksInfiniteQueryOptions(params, {
+    query: { initialPageParam: undefined, getNextPageParam: nextCursor },
+  });
+  const observer = new InfiniteQueryObserver(client, options);
+  const urls: string[] = [];
+  const unavailable = { code: 'unavailable', message: 'Try again later' };
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(url);
+    if (urls.length === 2) return Response.json(unavailable, { status: 503 });
+    return Response.json({ items: [], nextCursor: urls.length === 1 ? next : null });
+  });
+
+  const first = await observer.refetch();
+  assert.equal(first.error, null);
+  const failed = await observer.fetchNextPage();
+  assert.ok(failed.error instanceof Error);
+  assert.equal(failed.error.status, 503);
+  assert.deepEqual(failed.error.info, unavailable);
+  assert.deepEqual(failed.data, first.data);
+  assert.deepEqual(failed.data?.pageParams, [undefined]);
+  assert.equal(failed.hasNextPage, true);
+  assert.equal(failed.isFetchNextPageError, true);
+
+  const recovered = await observer.fetchNextPage();
+  assert.equal(recovered.error, null);
+  assert.deepEqual(recovered.data?.pageParams, [undefined, next]);
+  assert.equal(recovered.hasNextPage, false);
+  assert.deepEqual(urls, [
+    '/api/v1/menu/drinks?limit=2',
+    '/api/v1/menu/drinks?limit=2&cursor=next%2Fpage%2B2',
+    '/api/v1/menu/drinks?limit=2&cursor=next%2Fpage%2B2',
+  ]);
+});
+
+void test(
+  'cancelling an infinite query aborts its Fetch request and restores the cached page',
+  { timeout: 5000 },
+  async (t) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    t.after(() => client.clear());
+    const options = api.getListDrinksInfiniteQueryOptions(params, {
+      query: { initialPageParam: undefined, getNextPageParam: nextCursor },
+    });
+    const observer = new InfiniteQueryObserver(client, options);
+    const previous: Pages<api.ListDrinksInfiniteQueryResult> = {
+      pages: [{ status: 200, data: { items: [], nextCursor: next }, headers: new Headers() }],
+      pageParams: [undefined],
+    };
+    client.setQueryData(options.queryKey, previous);
+
+    const started = Promise.withResolvers<AbortSignal>();
+    let abortObserved = false;
+    t.mock.method(globalThis, 'fetch', (_url: string, init?: RequestInit) => {
+      const signal = init?.signal;
+      assert.ok(signal);
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            abortObserved = true;
+            reject(new DOMException('Fetch was aborted', 'AbortError'));
+          },
+          { once: true },
+        );
+        started.resolve(signal);
+      });
+    });
+
+    const pending = observer.refetch();
+    const signal = await started.promise;
+    assert.equal(signal.aborted, false);
+    await client.cancelQueries({ queryKey: options.queryKey, exact: true });
+    const cancelled = await pending;
+    assert.equal(signal.aborted, true);
+    assert.equal(abortObserved, true);
+    assert.equal(cancelled.error, null);
+    assert.equal(cancelled.fetchStatus, 'idle');
+    assert.deepEqual(cancelled.data, previous);
+  },
+);

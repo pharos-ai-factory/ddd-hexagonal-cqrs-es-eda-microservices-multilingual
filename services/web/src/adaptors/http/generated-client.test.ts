@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   MutationObserver,
@@ -135,12 +136,66 @@ const cases = {
   getNotification: query((options) => api.getGetNotificationQueryOptions(resourceId, options)),
 } satisfies Record<OperationName, Invocation>;
 
-void test('generated TanStack bindings send each published operation through the HTTP boundary', async (t) => {
-  const names = Object.keys(cases) as OperationName[];
-  const fixtures = defineFixtures(
-    names.map((operation) => defineFixture(operation)),
-    { seed: 17 },
+type PublishedOperation = { operationId: OperationName; responses: Record<string, object> };
+type PublishedPaths = Record<string, Partial<Record<'get' | 'post', PublishedOperation>>>;
+
+function wireContracts() {
+  const path = new URL('../../../../api/adaptors/openapi/generated/api.openapi.json', import.meta.url);
+  const specification = JSON.parse(readFileSync(path, 'utf8')) as { paths: PublishedPaths };
+  return new Map(
+    Object.entries(specification.paths).flatMap(([path, methods]) =>
+      (['get', 'post'] as const).flatMap((method) => {
+        const operation = methods[method];
+        if (!operation) return [];
+        return [
+          [
+            operation.operationId,
+            { method: method.toUpperCase(), path, statuses: Object.keys(operation.responses).map(Number) },
+          ] as const,
+        ];
+      }),
+    ),
   );
+}
+
+const page = defineFixture(
+  'listDrinks',
+  respond(200, { items: [], nextCursor: null }, { 'X-Fixture-Variant': 'paged' }),
+  { query: search },
+);
+const conflict = {
+  status: 409,
+  body: { code: 'expected_version' },
+  headers: { 'X-Current-Version': '1' },
+};
+const conflictingDrink = defineFixture('createDrink', ({ params, body }) => {
+  assert.equal(params.id, resourceId);
+  assert.deepEqual(body, { name: 'Earl Grey' });
+  return respond(conflict.status, conflict.body, conflict.headers);
+});
+
+void test('generated TanStack bindings send each published operation through the HTTP boundary', async (t) => {
+  const names = (Object.keys(cases) as OperationName[]).toSorted();
+  const contracts = wireContracts();
+  assert.deepEqual(names, Object.keys(operations).toSorted());
+  assert.deepEqual(names, [...contracts.keys()].toSorted());
+  assert.deepEqual(
+    Object.keys(api)
+      .filter(
+        (name) => /^get\w+(Query|Mutation)Options$/.test(name) && !name.endsWith('InfiniteQueryOptions'),
+      )
+      .toSorted(),
+    names
+      .map((name) => {
+        const kind = contracts.get(name)?.method === 'GET' ? 'Query' : 'Mutation';
+        return `get${name[0]!.toUpperCase()}${name.slice(1)}${kind}Options`;
+      })
+      .toSorted(),
+  );
+  const fixtures = defineFixtures([...names.map((operation) => defineFixture(operation)), page], {
+    seed: 17,
+  });
+  const conflictFixtures = fixtures.extend([conflictingDrink]);
   const server = setupServer(http.all('*', () => HttpResponse.error()));
   server.listen();
   t.after(() => server.close());
@@ -148,32 +203,51 @@ void test('generated TanStack bindings send each published operation through the
   for (const name of names) {
     await t.test(name, async (t) => {
       const invocation: Invocation = cases[name];
+      const contract = contracts.get(name);
+      assert.ok(contract);
       const metadata = operations[name];
-      const path = metadata.path.replace('{id}', resourceId);
+      assert.equal(metadata.path, contract.path);
+      assert.equal(metadata.method, contract.method);
+      const path = contract.path.replace('{id}', resourceId);
       const responseTag = 'operation-' + name;
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       t.after(() => client.clear());
 
       const fetch = globalThis.fetch;
-      t.mock.method(globalThis, 'fetch', (input: string, init?: RequestInit) =>
-        fetch(new URL(input, origin), init),
-      );
+      let conflictResponse: Response | undefined;
+      t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await fetch(input instanceof Request ? input : new URL(input, origin), init);
+        if (name === 'createDrink' && response.status === conflict.status)
+          conflictResponse = response.clone();
+        return response;
+      });
       const requests: Request[] = [];
-      let responseBody: unknown;
-      let rejected = false;
-      const busy = { code: 'unavailable', message: 'Try again later' };
+      let success: { status: number; body: unknown } | undefined;
+      let reject = false;
+      const expectedStatus =
+        name === 'createDrink'
+          ? conflict.status
+          : contract.statuses.find((status) => status === 503 || status === 403);
+      const failure = expectedStatus === 503 ? { code: 'unavailable' } : { code: 'denied' };
       server.use(
         http.all(origin + '/*', async ({ request }) => {
           requests.push(request.clone());
           const text = await request.text();
-          const body: unknown = text ? JSON.parse(text) : undefined;
-          const reply = fixtures.reply({ method: request.method, url: request.url, body });
+          const input = {
+            method: request.method,
+            url: request.url,
+            body: text ? (JSON.parse(text) as unknown) : undefined,
+          };
+          const reply = (reject ? conflictFixtures : fixtures).reply(input);
           if (!reply) return new HttpResponse(null, { status: 404 });
-          responseBody = reply.body;
-          const status = rejected ? (metadata.tag === 'realtime' ? 403 : 503) : reply.status;
-          return new HttpResponse(JSON.stringify(rejected ? busy : reply.body), {
-            status,
-            headers: { 'Content-Type': 'application/json', 'X-Response-Tag': responseTag },
+          if (!reject) success = reply;
+          const result =
+            reject && name !== 'createDrink' && expectedStatus !== undefined
+              ? { status: expectedStatus, body: failure }
+              : reply;
+          return new HttpResponse(JSON.stringify(result.body), {
+            status: result.status,
+            headers: { 'Content-Type': 'application/json', 'X-Response-Tag': responseTag, ...reply.headers },
           });
         }),
       );
@@ -181,16 +255,22 @@ void test('generated TanStack bindings send each published operation through the
 
       const options = { headers: new Headers({ 'X-Request-Tag': name }) };
       const reply = await invocation.invoke(client, options);
-      assert.equal(reply.status, 200);
+      assert.ok(success);
+      assert.ok(contract.statuses.includes(success.status));
+      assert.equal(reply.status, success.status);
       assert.equal(reply.headers.get('X-Response-Tag'), responseTag);
-      assert.deepEqual(reply.data, responseBody);
+      assert.deepEqual(reply.data, success.body);
+      if (name === 'listDrinks') {
+        assert.equal(reply.headers.get('X-Fixture-Variant'), 'paged');
+        assert.deepEqual(reply.data, { items: [], nextCursor: null });
+      }
       assert.equal(requests.length, 1);
       const [request] = requests;
       assert.ok(request);
       const url = new URL(request.url);
       assert.equal(url.pathname, path);
       assert.deepEqual(Object.fromEntries(url.searchParams), invocation.search ?? {});
-      assert.equal(request.method, metadata.method);
+      assert.equal(request.method, contract.method);
       assert.equal(request.headers.get('X-Request-Tag'), name);
       if (invocation.body !== undefined) {
         assert.equal(request.headers.get('Content-Type'), 'application/json');
@@ -198,32 +278,45 @@ void test('generated TanStack bindings send each published operation through the
       } else {
         assert.equal(await request.text(), '');
       }
-      if (invocation.expectedVersion !== undefined) {
-        assert.equal(request.headers.get('Idempotency-Key'), commandId);
-        assert.equal(request.headers.get('If-Match'), invocation.expectedVersion);
-        assert.equal(request.headers.get('X-Correlation-ID'), correlationId);
-      }
+      const version = invocation.expectedVersion;
+      assert.equal(request.headers.get('Idempotency-Key'), version === undefined ? null : commandId);
+      assert.equal(request.headers.get('If-Match'), version ?? null);
+      assert.equal(request.headers.get('X-Correlation-ID'), version === undefined ? null : correlationId);
 
-      rejected = true;
-      const expectedStatus = metadata.tag === 'realtime' ? 403 : 503;
-      await assert.rejects(invocation.invoke(client, options), { status: expectedStatus, info: busy });
+      if (expectedStatus === undefined) return;
+      assert.ok(contract.statuses.includes(expectedStatus));
+      reject = true;
+      const errorBody = name === 'createDrink' ? conflict.body : failure;
+      await assert.rejects(invocation.invoke(client, options), (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.ok('status' in error && 'info' in error);
+        assert.equal(error.status, expectedStatus);
+        assert.deepEqual(error.info, errorBody);
+        return true;
+      });
       assert.equal(requests.length, 2);
+      if (name === 'createDrink') {
+        const response = conflictResponse;
+        assert.ok(response);
+        assert.equal(response.status, conflict.status);
+        assert.deepEqual(await response.json(), conflict.body);
+        assert.equal(response.headers.get('X-Current-Version'), '1');
+      }
     });
   }
 });
 
 void test('generated fixtures distinguish paged reads and preserve exact command rejections', () => {
-  const page = defineFixture('listDrinks', [], { query: { limit: 2, cursor: 'next/value+1' } });
-  const conflictingDrink = defineFixture('createDrink', ({ params, body }) => {
-    assert.equal(params.id, resourceId);
-    assert.deepEqual(body, { name: 'Earl Grey' });
-    return respond(409, { code: 'expected_version' }, { 'X-Current-Version': '1' });
-  });
   const normal = defineFixtures({ listDrinks: [] });
   const fixtures = normal.extend([page, conflictingDrink]);
 
-  assert.equal(page.url(), '/api/v1/menu/drinks?limit=2&cursor=next%2Fvalue%2B1');
-  assert.equal(fixtures.reply({ method: 'GET', url: page.url() })?.key, page.key);
+  const paged = '/api/v1/menu/drinks?cursor=next%2Fvalue%2B1&limit=2';
+  assert.equal(page.url(), paged);
+  assert.equal(fixtures.reply({ method: 'GET', url: paged })?.key, page.key);
+  assert.equal(
+    fixtures.reply({ method: 'GET', url: '/api/v1/menu/drinks?limit=2&cursor=next%2Fvalue%2B1' })?.key,
+    page.key,
+  );
   assert.equal(
     fixtures.reply({ method: 'GET', url: '/api/v1/menu/drinks?limit=4' })?.key,
     'GET /api/v1/menu/drinks',
@@ -236,9 +329,5 @@ void test('generated fixtures distinguish paged reads and preserve exact command
   assert.equal(conflictingDrink.matches(request), true);
   assert.equal(conflictingDrink.matches({ ...request, method: 'GET' }), false);
   const reply = fixtures.reply(request);
-  assert.deepEqual(reply && { status: reply.status, body: reply.body, headers: reply.headers }, {
-    status: 409,
-    body: { code: 'expected_version' },
-    headers: { 'X-Current-Version': '1' },
-  });
+  assert.deepEqual(reply && { status: reply.status, body: reply.body, headers: reply.headers }, conflict);
 });
