@@ -166,7 +166,6 @@ def run():
             (directory / name).mkdir()
         environment["COVERAGE_FILE"] = str(directory / "tooling/.coverage")
         environment[COVERAGE_DIRECTORY] = str(directory)
-        environment["CAFE_WEB_COVERAGE"] = "1"
         environment["CAFE_BROWSER_COVERAGE_DIR"] = str((directory / "browser").relative_to(ROOT))
         environment["CAFE_BROWSER_COVERAGE_MAP_DIR"] = str((directory / "browser-maps").relative_to(ROOT))
         subprocess.run(

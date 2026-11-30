@@ -100,3 +100,28 @@ committed language bindings. The Operations tests cover caller identity,
 request metadata, generated request and reply mapping, and TLS-only server
 registration. The disposable integration lane verifies actual TLS handshakes
 and all 16 owner queries.
+
+## Overall code coverage and findings, 30 November 2026
+
+The baseline at `e3abbd9` had 54.1% overall coverage. The Sonar way gate
+passed on new code, with 85.9% new-code coverage. The expanded workflow
+imports Go unit, integration and application counters, combined Operations
+and tooling branch coverage, and Engagement and Chromium LCOV reports.
+Each integration collection uses a disposable Compose project.
+
+The Go contract tests exercise owner selection, cursor scope and gateway
+request and response handling. The Web tests exercise all 38 published
+operations, including HTTP method and path, command headers and conflicts,
+query pagination, cancellation and cache recovery. The Engagement lifecycle
+checks use real RabbitMQ TLS connections and cover reconnection after channel
+closure and clean shutdown. Claude Opus 5.5 reviewed the change groups.
+
+The duplication baseline contained 230 blocks. Generated sources accounted
+for 194. The Engagement consumer and request registry now share their
+transport lifecycle within the same service. Separate business contexts
+retain their own code and persistence responsibilities.
+
+SonarQube flags CVE-2026-77299 in the Go module graph through
+`jsonschema/v6.test`. For both API and Storefront, `go mod why -m` resolves
+that upstream test path, and `go list -deps -test ./...` confirms that
+`regexp2` is absent from the production and repository test package graphs.
