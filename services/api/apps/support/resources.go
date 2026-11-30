@@ -32,14 +32,14 @@ func Run(options ...fx.Option) error {
 	if err := app.Err(); err != nil {
 		return err
 	}
-	ctx := context.Background()
-	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	background := context.Background()
+	ctx, cancel := context.WithTimeout(background, 30*time.Second)
 	defer cancel()
-	if err := app.Start(startup); err != nil {
+	if err := app.Start(ctx); err != nil {
 		return err
 	}
 	signal := <-app.Wait()
-	stopped, done := context.WithTimeout(ctx, 30*time.Second)
+	stopped, done := context.WithTimeout(background, 30*time.Second)
 	defer done()
 	err := app.Stop(stopped)
 	if signal.ExitCode != 0 {
