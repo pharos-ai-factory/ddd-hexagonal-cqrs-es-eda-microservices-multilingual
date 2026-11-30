@@ -8,6 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from contract_sources import ROOT
+from go_coverage import collect_profiles
 from secret_files import configuration_path
 
 REPORTS = ROOT / ".local/sonar"
@@ -87,21 +88,7 @@ def collect_go_units(directory, environment):
 def collect_reports(directory):
     stage = directory / "reports"
     stage.mkdir()
-    subprocess.run(
-        [
-            sys.executable,
-            "scripts/go_coverage.py",
-            "--unit-dir",
-            str(directory / "unit"),
-            "--integration-dir",
-            str(directory),
-            "--output-dir",
-            str(stage / "merged-go"),
-        ],
-        cwd=ROOT,
-        env=dict(os.environ, GOTOOLCHAIN=GO_TOOLCHAIN),
-        check=True,
-    )
+    collect_profiles(directory, stage, GO_TOOLCHAIN)
     python_data = [directory / part for part in ("operations-native", "operations-live", "tooling")]
     for data in python_data:
         if not any(data.glob(".coverage.*")):
