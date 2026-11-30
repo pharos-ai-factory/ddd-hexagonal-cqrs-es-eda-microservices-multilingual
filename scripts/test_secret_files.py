@@ -19,12 +19,19 @@ class SecretFilesTest(unittest.TestCase):
         self.local = self.checkout / ".local"
         self.enterContext(patch("secret_files.DEVELOPMENT_CONFIG_DIR", self.local))
 
-    def test_configure_preserves_credentials_and_repairs_permissions(self):
+    def test_existing_configuration_must_be_private(self):
         path = self.local / "dev.env"
         original = dev.configure(path)
-        path.chmod(0o644)
-        self.assertEqual(original, dev.configure(path))
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        path.chmod(0o644)
+        for operation in (dev.load, dev.configure):
+            with (
+                self.subTest(operation=operation),
+                self.assertRaisesRegex(ValueError, "private regular file"),
+            ):
+                operation(path)
+        path.chmod(0o600)
+        self.assertEqual(original, dev.configure(path))
 
     def test_configures_a_relative_disposable_environment(self):
         path = Path(".local/generated-layout/integration.env")
@@ -51,17 +58,20 @@ class SecretFilesTest(unittest.TestCase):
         self.assertEqual(list(outside.iterdir()), [])
 
     def test_configuration_loading_refuses_nonregular_files(self):
-        path = self.checkout / "outside.env"
-        path.mkdir()
-        with self.assertRaisesRegex(ValueError, "must be a regular file"):
+        path = self.local / "dev.env"
+        path.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "must be a private regular file"):
             dev.load(path)
 
-    def test_configuration_outside_local_is_read_only(self):
+    def test_configuration_outside_local_is_refused_for_reads_and_writes(self):
         path = self.checkout / "outside.env"
         path.write_text("NOTE=keep\n")
-        self.assertEqual(dev.load(path), {"NOTE": "keep"})
-        with self.assertRaisesRegex(ValueError, r"beneath this checkout's \.local directory"):
-            dev.configure(path)
+        for operation in (dev.load, dev.configure):
+            with (
+                self.subTest(operation=operation),
+                self.assertRaisesRegex(ValueError, r"beneath this checkout's \.local directory"),
+            ):
+                operation(path)
         self.assertEqual(path.read_text(), "NOTE=keep\n")
 
     def test_symlinks_cannot_overwrite_another_file(self):
@@ -72,7 +82,7 @@ class SecretFilesTest(unittest.TestCase):
         link.symlink_to(target)
         with self.assertRaises(ValueError):
             atomic_private_write(link, "replacement")
-        with self.assertRaisesRegex(ValueError, "must be a regular file"):
+        with self.assertRaisesRegex(ValueError, "must be a private regular file"):
             dev.load(link)
         self.assertEqual(target.read_text(), "preserve")
 
@@ -125,6 +135,17 @@ class SecretFilesTest(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "DELIVERY_KEY_FILE requires a readable"),
         ):
             resolve_files(values, self.local)
+
+    def test_managed_credential_reference_refuses_a_symlinked_directory(self):
+        external = self.checkout / "external"
+        external.mkdir()
+        key = external / "provider.key"
+        key.write_text("local-fixture")
+        key.chmod(0o600)
+        self.local.mkdir()
+        (self.local / "linked").symlink_to(external, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "DELIVERY_KEY_FILE requires a readable"):
+            resolve_files({"DELIVERY_KEY_FILE": "linked/provider.key"}, self.local)
 
     def test_external_file_errors_are_redacted(self):
         path = self.local / "dev.env"

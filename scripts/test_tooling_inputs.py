@@ -3,10 +3,11 @@
 from contextlib import chdir, nullcontext, redirect_stderr
 from io import BytesIO, StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from browser import ROOT, playwright_arguments
+from browser import ROOT, main as run_browser, playwright_arguments
 from check import main as check_main
 from dev import compose
 from developer import watch
@@ -27,6 +28,33 @@ class ToolingInputsTest(unittest.TestCase):
             playwright_arguments(["--config", str(ROOT.parent / "playwright.config.ts")])
         self.assertEqual(error.exception.code, 2)
 
+    def test_browser_checks_managed_configuration_before_starting_docker(self):
+        with TemporaryDirectory() as temporary:
+            checkout = Path(temporary).resolve()
+            local = checkout / ".local"
+            local.mkdir()
+            directory = local / "directory.env"
+            directory.mkdir()
+            cases = (
+                (checkout / "external.env", ValueError),
+                (local / "missing.env", FileNotFoundError),
+                (directory, ValueError),
+            )
+            with (
+                patch("browser.ROOT", checkout),
+                patch("secret_files.DEVELOPMENT_CONFIG_DIR", local),
+                patch("sys.argv", ["browser.py"]),
+                patch("browser.subprocess.check_output") as docker,
+            ):
+                for path, error in cases:
+                    with (
+                        self.subTest(path=path),
+                        patch.dict("os.environ", {"CAFE_ENV_FILE": str(path)}),
+                        self.assertRaises(error),
+                    ):
+                        run_browser()
+            docker.assert_not_called()
+
     def test_development_commands_validate_selection_before_startup(self):
         with patch("dev.load") as load, patch("dev.up") as up:
             with self.assertRaisesRegex(ValueError, "Unknown development Compose action"):
@@ -37,31 +65,39 @@ class ToolingInputsTest(unittest.TestCase):
         up.assert_not_called()
 
     def test_compose_keeps_config_relative_to_the_callers_directory(self):
-        selected = ROOT / "scripts" / "local.env"
+        selected = ROOT / ".local/tooling-tests/local.env"
         environment = {"COMPOSE_PROJECT_NAME": "local-fixture"}
         with (
-            chdir(selected.parent),
+            chdir(ROOT / "scripts"),
             patch("dev.compose_env", return_value=environment) as read,
             patch("dev.subprocess.run") as execute,
         ):
-            compose(Path(selected.name), "config")
+            compose(Path("../.local/tooling-tests/local.env"), "config")
         read.assert_called_once_with(selected)
         args, kwargs = execute.call_args
         self.assertIn(f"--env-file={selected}", args[0])
         self.assertEqual(kwargs["cwd"], ROOT)
         self.assertEqual(kwargs["env"], environment)
 
+    def test_compose_control_actions_reject_external_configuration(self):
+        with patch("dev.load") as read, patch("dev.subprocess.run") as execute:
+            for action in ("down", "stop", "logs"):
+                with self.subTest(action=action), self.assertRaisesRegex(ValueError, r"checkout's \.local"):
+                    compose(ROOT / "external.env", action)
+        read.assert_not_called()
+        execute.assert_not_called()
+
     def test_watch_keeps_config_relative_to_the_callers_directory(self):
-        selected = ROOT / "scripts" / "local.env"
+        selected = ROOT / ".local/tooling-tests/local.env"
         with (
-            chdir(selected.parent),
+            chdir(ROOT / "scripts"),
             patch("dev.up") as up,
             patch("dev.compose_env") as read,
             patch("developer.subprocess.Popen"),
             patch("developer.os.killpg"),
             patch("developer.run") as execute,
         ):
-            watch(["operations"], Path(selected.name))
+            watch(["operations"], Path("../.local/tooling-tests/local.env"))
         up.assert_called_once_with(selected)
         read.assert_called_once_with(selected)
         self.assertIn(f"--env-file={selected}", execute.call_args.args[0])

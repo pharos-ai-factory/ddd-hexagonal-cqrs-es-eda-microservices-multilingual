@@ -105,8 +105,9 @@ def watch(services, env_file):
     if any(name not in WATCH_SERVICES for name in services):
         raise ValueError("Unknown development service")
     from dev import compose_env, up
+    from secret_files import configuration_path
 
-    env_file = Path(env_file).absolute()
+    env_file = configuration_path(env_file)
     up(env_file)
 
     checks = subprocess.Popen(

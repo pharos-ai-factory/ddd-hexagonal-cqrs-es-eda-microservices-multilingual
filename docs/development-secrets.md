@@ -6,13 +6,25 @@ continue to work. Every write replaces the env file atomically with mode `0600`;
 symlink targets are rejected. Configuration changes do not rotate passwords
 already stored inside PostgreSQL or RabbitMQ.
 
-The configure, up, watch and integration commands generate configuration inside
-the current checkout's `.local/` directory. Pass an absolute path or a
-`--env-file` path relative to the current directory, for example
-`.local/another/dev.env` from the checkout root. Use real directories beneath
-`.local/`. Commands that read configuration, such as logs, down and replay,
-can select an existing env file outside this boundary, including one in another
-worktree. Refer to individual external credentials using `NAME_FILE`.
+Development commands read and write env files beneath the current checkout's
+`.local/` directory. Pass an absolute path or a `--env-file` path relative to
+the current directory, for example `.local/another/dev.env` from the checkout
+root. A symlink leading to the checkout is supported. Use real directories
+beneath `.local/` and a regular env file owned by the current user with mode
+`0600`. Run `chmod 600` on an older env file before using it.
+
+Run logs and down from the checkout that owns the project configuration. To
+move an existing configuration, copy the env file and its companion
+`<env-file>.query-tls.json`, `<env-file>.broker-tls.json` and
+`<env-file>.broker-ca.pem` files into the destination checkout's `.local/`
+directory. Keep the filenames and use mode `0600`. Adjust any relative
+`NAME_FILE` paths. Individual credential files can stay outside the checkout.
+`pnpm dev:up` regenerates missing TLS credentials and recreates affected
+containers.
+
+Keep configuration and credential directories under your control. The launcher
+checks file ownership and Unix permission bits. On macOS, check inherited ACLs
+on these directories and remove entries that grant other users access.
 
 The development launcher reads the protected configuration and supplies secrets
 only to the Compose process. Compose secrets with `environment` sources mount
@@ -41,14 +53,12 @@ no administrator secret or management tag.
 The Compose launcher uses OpenSSL to issue a CA and four workload certificates
 for each development project. It writes the CA certificate and leaf credentials
 to a mode-`0600` `<env-file>.query-tls.json` alongside the env file under
-`.local/`. Compose commands such as logs and down can reuse a sidecar alongside
-an external env file when it is a private regular file owned by the current user.
+`.local/`. The sidecar must be a private regular file owned by the current user.
 The launcher checks that the leaf certificates chain to the supplied CA and
-match their workload identities and keys. Issue or renew sidecars with an env
-file inside `.local/`. The launcher keeps its CA signing key only in the
-temporary issuance directory. Each runtime receives the CA certificate and its
-own certificate/key through secret files. Owner gRPC ports are private to the
-Compose network.
+match their workload identities and keys. The launcher keeps its CA signing key
+only in the temporary issuance directory. Each runtime receives the CA certificate
+and its own certificate/key through secret files. Owner gRPC ports are private to
+the Compose network.
 
 The launcher validates the full set before use. It replaces incomplete or
 invalid credentials atomically and renews the set when any certificate is
@@ -68,10 +78,9 @@ port.
 
 The launcher stores the protected bundle beside the development env file under
 `.local/` as `<env-file>.broker-tls.json`. It also writes
-`<env-file>.broker-ca.pem` for host test and replay clients. Compose commands
-that read configuration can reuse both sidecars alongside an external env file
-when the files are private, match and belong to the current user. The CA
-signing key exists only during issuance. `pnpm dev:up` renews the bundle when
+`<env-file>.broker-ca.pem` for host test and replay clients. Both files are
+private, must match and belong to the current user. The CA signing key exists
+only during issuance. `pnpm dev:up` renews the bundle when
 it approaches expiry or fails validation and recreates affected containers.
 Commands that start services use the existing files. Compose `logs`, `stop`
 and `down` work even if the TLS files are missing or invalid. Restart separately
