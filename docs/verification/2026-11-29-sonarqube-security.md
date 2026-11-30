@@ -80,3 +80,10 @@ included test and fixture files in source coverage. The repository's
 SonarQube properties now classify them as tests. The coverage job installs
 Python wheels from the locked coverage group and runs Operations directly
 from the checkout.
+
+The Python coverage job exercises the private query catalogue against the
+pinned Protobuf compiler and checks that regeneration matches all four
+committed language bindings. The Operations tests cover caller identity,
+request metadata, generated request and reply mapping, and TLS-only server
+registration. The disposable integration lane verifies actual TLS handshakes
+and all 16 owner queries.
