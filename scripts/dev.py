@@ -16,6 +16,7 @@ import urllib.request
 from broker_permissions import GENERATED
 from broker_tls import broker_ca_file, broker_credentials
 from contract_sources import OWNERS
+from integration_coverage import compose_options
 from secret_files import (
     atomic_private_write,
     broker_url,
@@ -103,7 +104,7 @@ def compose_env(path, *, renew_broker=False):
 
 
 def compose(path, action, *args, **kwargs):
-    if action not in ("up", "down", "start", "stop", "logs", "exec", "config"):
+    if action not in ("up", "down", "start", "stop", "logs", "exec", "config", "cp"):
         raise ValueError("Unknown development Compose action")
     path = configuration_path(path)
     if "env" not in kwargs:
@@ -122,6 +123,7 @@ def compose(path, action, *args, **kwargs):
             "--env-file=" + str(path),
             "-f",
             str(ROOT / "devops/compose.yaml"),
+            *compose_options(path, kwargs["env"]),
             action,
             *args,
         ],

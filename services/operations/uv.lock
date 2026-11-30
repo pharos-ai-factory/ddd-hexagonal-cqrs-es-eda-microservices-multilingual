@@ -118,6 +118,8 @@ dependencies = [
 [package.dev-dependencies]
 coverage = [
     { name = "coverage" },
+]
+coverage-compiler = [
     { name = "grpcio-tools" },
 ]
 dev = [
@@ -142,10 +144,8 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-coverage = [
-    { name = "coverage", specifier = "==7.13.0" },
-    { name = "grpcio-tools", specifier = "==1.84.0" },
-]
+coverage = [{ name = "coverage", specifier = "==7.13.0" }]
+coverage-compiler = [{ name = "grpcio-tools", specifier = "==1.84.0" }]
 dev = [
     { name = "grpc-stubs", specifier = "==1.53.0.6" },
     { name = "mypy", specifier = "==2.3.1" },

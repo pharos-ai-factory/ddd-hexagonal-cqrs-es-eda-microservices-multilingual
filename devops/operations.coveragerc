@@ -1,0 +1,10 @@
+[run]
+branch = true
+parallel = true
+sigterm = true
+source = /app/src/operations
+
+[paths]
+operations =
+    services/operations/src/operations
+    /app/src/operations

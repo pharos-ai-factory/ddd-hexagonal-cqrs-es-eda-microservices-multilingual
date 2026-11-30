@@ -41,20 +41,15 @@ jobs:
           npm install --global --ignore-scripts pnpm@10.34.5
           pnpm install --frozen-lockfile
 
-      - name: Collect Go coverage
-        run: |
-          mkdir -p .local/sonar
-          (cd services/api && go test -coverprofile=../../.local/sonar/api.out ./...)
-          (cd services/storefront && go test -coverprofile=../../.local/sonar/storefront.out ./...)
-
       - name: Collect Python coverage
         env:
           COVERAGE_FILE: .local/sonar/.coverage
           PYTHONPATH: ${{ github.workspace }}/services/operations/src
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/sonar-operations-venv
         run: |
-          uv sync --project services/operations --locked --no-default-groups --group dev --group coverage \
-            --no-install-project --no-build
+          mkdir -p .local/sonar
+          uv sync --project services/operations --locked --no-default-groups \
+            --group dev --group coverage --group coverage-compiler --no-install-project --no-build
           python="$UV_PROJECT_ENVIRONMENT/bin/python"
           "$python" -m coverage run \
             --branch --source=services/operations/src/operations,scripts \
@@ -72,26 +67,35 @@ jobs:
             printf 'Generated query bindings differ from the checkout\n%s\n' "$generated_changes"
             exit 1
           fi
-          "$python" -m coverage xml --omit='scripts/test_*.py' -o .local/sonar/python.xml
 
       - name: Collect TypeScript coverage
         run: |
           node --enable-source-maps --import tsx --test --experimental-test-coverage \
             --test-coverage-include='services/*/src/**/*.{ts,tsx}' \
-            --test-coverage-exclude='**/*.test.{ts,tsx}' \
+            --test-coverage-include='scripts/**/*.{mjs,ts}' \
+            --test-coverage-exclude='**/*.test.{mjs,ts,tsx}' \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=.local/sonar/typescript.lcov \
-            'services/engagement/src/**/*.test.{ts,tsx}' 'services/web/src/**/*.test.{ts,tsx}'
+            'services/engagement/src/**/*.test.{ts,tsx}' 'services/web/src/**/*.test.{ts,tsx}' \
+            'scripts/*.test.mjs' 'scripts/docs/*.test.ts'
+
+      - name: Collect disposable integration coverage
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/sonar-operations-venv
+        run: '"$UV_PROJECT_ENVIRONMENT/bin/python" scripts/integration_coverage.py'
 
       - name: Upload coverage reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sonar-coverage
           path: |
-            .local/sonar/api.out
-            .local/sonar/storefront.out
+            .local/sonar/merged-go/api.out
+            .local/sonar/merged-go/storefront.out
             .local/sonar/python.xml
             .local/sonar/typescript.lcov
+            .local/sonar/engagement-native.lcov
+            .local/sonar/engagement-live.lcov
+            .local/sonar/browser.lcov
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -137,6 +141,6 @@ jobs:
           args: >
             -Dsonar.organization=${{ steps.auth.outputs.organization }}
             -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
-            -Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/api.out,${{ runner.temp }}/sonar-coverage/storefront.out
+            -Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/merged-go/api.out,${{ runner.temp }}/sonar-coverage/merged-go/storefront.out
             -Dsonar.python.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/python.xml
-            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/typescript.lcov
+            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/typescript.lcov,${{ runner.temp }}/sonar-coverage/engagement-native.lcov,${{ runner.temp }}/sonar-coverage/engagement-live.lcov,${{ runner.temp }}/sonar-coverage/browser.lcov

@@ -37,6 +37,23 @@ def main():
     command = ["docker", "run", "--rm", "--network", "host", "--ipc", "host"]
     if "name=rootless" not in security:
         command += ["--user", f"{os.getuid()}:{os.getgid()}"]
+    if directory := os.environ.get("CAFE_BROWSER_COVERAGE_DIR"):
+        maps = os.environ.get("CAFE_BROWSER_COVERAGE_MAP_DIR")
+        if not maps:
+            raise SystemExit("Set CAFE_BROWSER_COVERAGE_MAP_DIR to the exported browser source maps")
+        try:
+            coverage_path = configuration_path(Path(directory) / "browser.lcov").parent.relative_to(ROOT)
+            map_path = configuration_path(Path(maps) / "_next").parent.relative_to(ROOT)
+        except ValueError as exc:
+            raise SystemExit(
+                f"Browser coverage directories must belong to this checkout's .local directory: {exc}"
+            ) from None
+        command += [
+            "-e",
+            "CAFE_BROWSER_COVERAGE_DIR=" + coverage_path.as_posix(),
+            "-e",
+            "CAFE_BROWSER_COVERAGE_MAP_DIR=" + map_path.as_posix(),
+        ]
     command += [
         "-e",
         "CAFE_ENV_FILE=" + str(env_path),

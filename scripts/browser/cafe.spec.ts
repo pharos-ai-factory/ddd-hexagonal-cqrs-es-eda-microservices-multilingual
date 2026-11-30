@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './coverage-fixture';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -74,6 +75,7 @@ async function projected(owner: 'menu' | 'ordering', name: string, key: string) 
 test('six contexts, independent windows, binary recovery, durable logout and uncertain commands', async ({
   page,
   context,
+  newCafePage,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -114,7 +116,7 @@ test('six contexts, independent windows, binary recovery, durable logout and unc
   await live(page);
   await page.getByRole('button', { name: 'New customer' }).click();
   const customer = await page.getByLabel('Customer identity').inputValue();
-  const second = await context.newPage();
+  const second = await newCafePage();
   second.on('pageerror', (error) => errors.push(error.message));
   await second.goto(base);
   await live(second);

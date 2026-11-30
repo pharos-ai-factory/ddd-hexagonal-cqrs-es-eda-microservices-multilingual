@@ -5,7 +5,9 @@ export default defineConfig({
   workers: 1,
   timeout: 120_000,
   expect: { timeout: 20_000 },
-  reporter: 'list',
+  reporter: process.env.CAFE_BROWSER_COVERAGE_DIR
+    ? [['list'], ['./scripts/browser/coverage-reporter.ts']]
+    : 'list',
   use: {
     headless: true,
     actionTimeout: 20_000,
