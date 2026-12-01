@@ -6,6 +6,9 @@ Notable changes to this development reference are recorded here, newest first.
 
 ## Unreleased
 
+- Scan Git history for secrets with Betterleaks in pull request and `main` CI.
+  Run `pnpm check:secrets --staged` to check staged changes locally.
+
 - Serve all 16 owner queries over private mutual-TLS gRPC in the development stack.
   Retain the published RabbitMQ query endpoints and durable command/event delivery.
 

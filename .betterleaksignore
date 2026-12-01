@@ -1,0 +1,21 @@
+# Synthetic passwords used by URL encoding tests.
+4c9728d93c43ca2f70f84430c888915016ea1317:scripts/test_broker_tls.py:generic-password:74
+f4efdfc31f8d786a33da3af9cf2a3f75402e85ee:scripts/test_broker_tls.py:generic-password:41
+59987dfe7fdeca0d10d21e598703f42ac7b692e5:scripts/test_secret_files.py:generic-password:70
+8c359385797906f07423dc8d9e098d687105e351:scripts/test_secret_files.py:generic-password:68
+b2545fc051cec97e646c07c557277200072e23b4:scripts/test_secret_files.py:generic-password:68
+
+# Synthetic credential URIs used by diagnostic redaction tests.
+5deaf2b3eeea2664186d925541361cf10b8c3931:services/api/adaptors/http/operational/routes_test.go:generic-credential-uri:17
+b2545fc051cec97e646c07c557277200072e23b4:services/api/adaptors/http/diagnostics_test.go:generic-credential-uri:15
+b2545fc051cec97e646c07c557277200072e23b4:services/engagement/src/adaptors/diagnostics.test.ts:generic-credential-uri:8
+b2545fc051cec97e646c07c557277200072e23b4:services/operations/tests/test_diagnostics.py:generic-credential-uri:9
+b2545fc051cec97e646c07c557277200072e23b4:services/storefront/foundation/diagnostics/workers_test.go:generic-credential-uri:11
+
+# Placeholder database URLs used to construct query handlers in unit tests.
+caa320645f12cd3d3fbce3d353c9290c3f5e50da:services/engagement/src/apps/composition/containers.test.ts:generic-credential-uri:9
+e28287212fda2b1702982e690d617efa9f107a38:services/engagement/src/apps/query-registration.test.ts:generic-credential-uri:23
+
+# Synthetic login payloads used by browser HTTP client tests.
+52618248632fd1811f600ff94092aedeccb69947:services/web/src/adaptors/http/generated-client.test.ts:generic-password:84
+8b0e0969dae83dde086c36f8667515df0ceb2694:services/web/src/adaptors/http/generated-client.test.ts:generic-password:83
